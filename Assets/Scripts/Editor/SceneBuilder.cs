@@ -101,7 +101,10 @@ public static class SceneBuilder
         a.healOrb = Mat("HealOrb", new Color(0.3f, 1f, 0.4f), 0f, 0.8f, new Color(0.6f, 3f, 0.8f));
         a.rageAura = Mat("RageAura", new Color(1f, 0.3f, 0.05f), 0f, 0.5f, new Color(4f, 0.8f, 0.05f));
 
+        a.mist = SoftMat("Mist", "Legacy Shaders/Particles/Alpha Blended", false);
+        a.shaft = SoftMat("LightShaft", "Legacy Shaders/Particles/Additive", true);
         SetupHeroModels(a);
+        SetupEnemyModels(a);
         gm.AddComponent<GameManager>();
 
         // ---------------- Player
@@ -290,6 +293,64 @@ public static class SceneBuilder
         }
     }
 
+    // ---------------- Realistic enemies: Assets/Models/Enemies/<Kind>/Character.fbx, shared clips in Enemies/Anims
+    static void SetupEnemyModels(GameAssets a)
+    {
+        const string E = "Assets/Models/Enemies", AN = E + "/Anims", K = "Assets/Models/Kael";
+        // kind, idle, run, attack, slam, cast, death   (clip paths as "dir|name")
+        string[][] sets =
+        {
+            new[] { "Grunt",   AN+"|ZIdle", AN+"|ZRun",    AN+"|ZSwipe",  AN+"|ZOverhead", AN+"|ZSwipe", AN+"|Death" },
+            new[] { "Brute",   AN+"|MIdle", AN+"|MRun",    AN+"|MSwipe",  AN+"|MJump",     AN+"|Roar",   AN+"|MDeath" },
+            new[] { "Caster",  AN+"|MIdle", AN+"|FastRun", AN+"|Cast",    AN+"|Cast2",     AN+"|Cast",   AN+"|Death" },
+            new[] { "Stalker", AN+"|ZIdle", AN+"|FastRun", AN+"|ZSwipe",  AN+"|ZOverhead", AN+"|ZSwipe", AN+"|Death" },
+            new[] { "Boss0",   AN+"|MIdle", AN+"|MRun",    K+"|Attack2",  K+"|Heavy",      AN+"|Roar",   AN+"|MDeath" },
+            new[] { "Boss1",   AN+"|MIdle", AN+"|FastRun", K+"|Attack1",  AN+"|Cast2",     AN+"|Cast",   AN+"|Death" },
+            new[] { "Boss2",   AN+"|MIdle", AN+"|MRun",    K+"|Attack3",  K+"|Heavy",      AN+"|Cast2",  AN+"|MDeath" },
+        };
+        a.enemyModels = new GameObject[sets.Length];
+        a.enemyControllers = new RuntimeAnimatorController[sets.Length];
+        AnimationClip C(string spec) { var p = spec.Split('|'); return Clip(p[0], p[1]); }
+        for (int i = 0; i < sets.Length; i++)
+        {
+            var s = sets[i];
+            string dir = E + "/" + s[0];
+            if (!File.Exists(dir + "/Character.fbx")) continue;
+            PrepareCharacterMaterials(dir);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/Character.fbx");
+            var idle = C(s[1]);
+            if (model == null || idle == null) continue;
+            string cpath = dir + "/" + s[0] + ".controller";
+            AssetDatabase.DeleteAsset(cpath);
+            var ctrl = AnimatorController.CreateAnimatorControllerAtPath(cpath);
+            ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            var sm = ctrl.layers[0].stateMachine;
+            var loco = ctrl.CreateBlendTreeInController("Locomotion", out var tree, 0);
+            tree.blendParameter = "Speed";
+            tree.AddChild(idle, 0f);
+            var run = C(s[2]);
+            tree.AddChild(run != null ? run : idle, 1f);
+            sm.defaultState = loco;
+            void Add(string state, AnimationClip clip, bool backToLoco)
+            {
+                if (clip == null) return;
+                var st = sm.AddState(state); st.motion = clip;
+                if (!backToLoco) return;
+                var tr = st.AddTransition(loco); tr.hasExitTime = true; tr.exitTime = 0.9f; tr.duration = 0.2f;
+            }
+            Add("Attack", C(s[3]), true);
+            Add("Slam", C(s[4]), true);
+            Add("Cast", C(s[5]), true);
+            Add("Death", C(s[6]), false);
+            Add("Hit", C(AN + "|Hit"), true);
+            Add("Stunned", C(AN + "|Dizzy"), false);
+            Add("Roar", C(AN + "|Roar"), true);
+            a.enemyModels[i] = model;
+            a.enemyControllers[i] = ctrl;
+            Debug.Log($"[BladeOfAsh] Enemy model wired: {s[0]}");
+        }
+    }
+
     // Mixamo FBX: pull the embedded textures + materials out so they can be fixed (otherwise the
     // character can render white/flat), mark normal maps, and tame over-shiny "plastic" smoothness.
     static void PrepareCharacterMaterials(string dir)
@@ -332,6 +393,38 @@ public static class SceneBuilder
             EditorUtility.SetDirty(m);
         }
         AssetDatabase.SaveAssets();
+    }
+
+    // Soft procedural textures for haze and light shafts (saved as PNG so they ship with the build).
+    static Material SoftMat(string name, string shader, bool shaft)
+    {
+        string texPath = $"{MatDir}/{name}Tex.png";
+        if (!File.Exists(texPath))
+        {
+            int n = 128;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f, a;
+                    if (shaft) a = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(u)), 2.2f) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((v + 1f) * 1.5f)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - v) * 0.8f));
+                    else { float d = Mathf.Sqrt(u * u + v * v); a = Mathf.Pow(Mathf.Clamp01(1f - d), 1.8f) * (0.75f + 0.25f * Mathf.PerlinNoise(x * 0.08f, y * 0.08f)); }
+                    t.SetPixel(x, y, new Color(1, 1, 1, a));
+                }
+            File.WriteAllBytes(texPath, t.EncodeToPNG());
+            AssetDatabase.ImportAsset(texPath);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(texPath);
+            ti.alphaIsTransparency = true; ti.wrapMode = TextureWrapMode.Clamp; ti.mipmapEnabled = true;
+            ti.SaveAndReimport();
+        }
+        string path = $"{MatDir}/{name}.mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null) { m = new Material(Shader.Find(shader)); AssetDatabase.CreateAsset(m, path); }
+        m.shader = Shader.Find(shader);
+        m.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+        m.SetColor("_TintColor", new Color(0.5f, 0.5f, 0.5f, 0.5f));
+        EditorUtility.SetDirty(m);
+        return m;
     }
 
     static Material SkyMat()

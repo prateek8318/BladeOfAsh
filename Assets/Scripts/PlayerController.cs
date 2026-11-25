@@ -9,6 +9,8 @@ using UnityEngine;
 public class PlayerController : MonoBehaviour
 {
     public static PlayerController I;
+    // Ember Chest rewards (kept for the whole story run).
+    public static float bonusHealth, bonusDamage;
 
     [Header("Movement")]
     public float runSpeed = 6.5f;
@@ -32,7 +34,7 @@ public class PlayerController : MonoBehaviour
     public bool SpearInHand => spearInHand;
     public bool IsBlocking => blocking;
     public bool Chilled => chillTimer > 0f;
-    public float OutgoingMul => Hero.damageMul * (RageActive ? 1.8f : (UltActive && Hero.ult == UltimateKind.Tempest ? 1.25f : 1f));
+    public float OutgoingMul => Hero.damageMul * (1f + bonusDamage) * (RageActive ? 1.8f : (UltActive && Hero.ult == UltimateKind.Tempest ? 1.25f : 1f));
 
     // Counters the training tutorial watches
     [System.NonSerialized] public int statDodges, statBlocks, statParries, statLight, statHeavies, statThrows, statCatches, statSwitches, statExecutions, statUlts;
@@ -152,7 +154,7 @@ public class PlayerController : MonoBehaviour
         spearVisual = BuildSpearMesh(rig.handL, A.heroArmor, A.spear);
         spearVisual.gameObject.SetActive(spearInHand);
 
-        health.SetMax(Hero.maxHealth);
+        health.SetMax(Hero.maxHealth + bonusHealth);
         health.damageTakenMultiplier = Hero.damageTaken;
         runSpeed = Hero.runSpeed;
         sprintSpeed = Hero.sprintSpeed;
@@ -216,6 +218,7 @@ public class PlayerController : MonoBehaviour
         var input = new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
         input = Vector3.ClampMagnitude(input, 1f);
         Vector3 moveDir = cam != null ? (cam.FlatForward * input.z + cam.FlatRight * input.x) : input;
+        if (autoMoveWorld.sqrMagnitude > 0.01f) { moveDir = autoMoveWorld; autoMoveWorld = Vector3.zero; }
 
         bool wantBlock = Input.GetKey(KeyCode.F) && dodgeTimer <= 0f && !attacking;
         if (wantBlock && !blocking) blockStart = Time.time;
@@ -511,7 +514,18 @@ public class PlayerController : MonoBehaviour
         lightResetTimer = 0.6f;
     }
 
+    public void Teleport(Vector3 pos, float yaw)
+    {
+        cc.enabled = false;
+        transform.position = pos + Vector3.up * 0.1f;
+        transform.rotation = Quaternion.Euler(0, yaw, 0);
+        cc.enabled = true;
+        var cam = FindAnyObjectByType<ThirdPersonCamera>();
+        if (cam != null) { cam.yaw = yaw; cam.pitch = 15f; }
+    }
+
     // Used by AutoTest (-autotest) to drive the hero without a human.
+    [System.NonSerialized] public Vector3 autoMoveWorld; // AutoTest: world-space move for this frame
     public void AutoAction(int kind)
     {
         if (dead || dodgeTimer > 0f || attacking) return;
@@ -762,7 +776,7 @@ public class PlayerController : MonoBehaviour
         FX.HitStop(0.2f); FX.Shake(1.4f);
         SFX.Play(SFX.S.Boom, 1f, 0.9f);
         SFX.Play(SFX.S.HeavyHit, 1f, 0.7f);
-        float dmg = e.type == EnemyType.Boss ? e.health.maxHealth * 0.18f : 9999f;
+        float dmg = e.type == EnemyType.Boss ? e.health.maxHealth * 0.18f : e.elite ? e.health.maxHealth * 0.34f : 9999f;
         e.EndExecuted(dmg, transform.position);
         RegisterHit(dmg); RegisterHit(dmg); RegisterHit(dmg);
         AddRage(25f);

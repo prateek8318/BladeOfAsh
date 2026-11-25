@@ -34,6 +34,8 @@ public class GameAssets : MonoBehaviour
     [Header("Optional realistic hero models (Assets/Models/<Hero>/)")]
     public GameObject[] heroModels = new GameObject[3];
     public RuntimeAnimatorController[] heroControllers = new RuntimeAnimatorController[3];
+    public GameObject[] enemyModels = new GameObject[7];          // Grunt, Brute, Caster, Stalker, Boss0..2
+    public RuntimeAnimatorController[] enemyControllers = new RuntimeAnimatorController[7];
 
     [Header("Weapons")]
     public Material blade;
@@ -75,6 +77,7 @@ public class GameAssets : MonoBehaviour
     public Material snow, ice, frostStone, crystal, pineLeaf, bark;
     public Material obsidian, stormStone, stormRune, cloud;
     public Material sky;
+    public Material mist, shaft; // soft particle haze + additive light shafts
 
     void Awake() { I = this; }
 }

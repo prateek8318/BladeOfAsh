@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public enum EnemyType { Grunt, Brute, Boss, Caster, Stalker }
+public enum EnemyType { Grunt, Brute, Boss, Caster, Stalker, Totem }
 
 [RequireComponent(typeof(CharacterController))]
 public class Enemy : MonoBehaviour
@@ -24,6 +24,7 @@ public class Enemy : MonoBehaviour
     float attackCooldownTimer;
     CharacterController cc;
     Rig rig;
+    EnemyModel model;
     MaterialPropertyBlock mpb;
     Color mapTint = Color.white;
     Material boltMat;
@@ -56,6 +57,11 @@ public class Enemy : MonoBehaviour
     public bool trainingDummy;   // does not move or attack unless dummyAggro
     public bool dummyAggro;
     public bool dummyImmortal = true;
+    // Mission extras: an elite "champion" (Hunt missions) and spawner totems (Destroy missions).
+    public static bool nextElite;
+    public bool elite;
+    float totemSpawnT = 4f;
+    Light totemLight;
 
     bool IsLight => type == EnemyType.Grunt || type == EnemyType.Caster || type == EnemyType.Stalker;
 
@@ -73,6 +79,8 @@ public class Enemy : MonoBehaviour
         boltMat = mapIndex == 1 ? A.frostGlow : mapIndex == 2 ? A.stormGlow : A.bolt;
         boltChill = mapIndex == 1;
         strafeSign = Random.value < 0.5f ? -1f : 1f;
+        elite = nextElite && t != EnemyType.Boss && t != EnemyType.Totem; nextElite = false;
+        if (t == EnemyType.Totem) { InitTotem(mapIndex); return; }
 
         switch (t)
         {
@@ -122,16 +130,27 @@ public class Enemy : MonoBehaviour
                 break;
         }
 
+        if (elite)
+        {
+            displayName = Missions.EliteName[Mathf.Clamp(mapIndex, 0, 2)];
+            health.SetMax(health.maxHealth * 4.2f);
+            damage *= 1.35f; poiseMax = Mathf.Max(poiseMax, 90f) * 1.5f; knockResist = 0.85f;
+            scale *= 1.25f; look.scale = scale;
+            mapTint = new Color(1.3f, 1.05f, 0.75f);
+        }
         rig = CharacterBuilder.Build(transform, look);
+        model = EnemyModel.TryAttach(rig, EnemyModel.ModelIndex(t, bossKind), look.scale);
         switch (t)
         {
-            case EnemyType.Grunt: CharacterBuilder.Club(rig, A.gruntArmor, 0.9f, 0.24f); break;
-            case EnemyType.Brute: CharacterBuilder.Club(rig, A.bruteArmor, 1.3f, 0.42f); break;
+            // realistic grunts/brutes fight with their own claws and fists
+            case EnemyType.Grunt: if (model == null) CharacterBuilder.Club(rig, A.gruntArmor, 0.9f, 0.24f); break;
+            case EnemyType.Brute: if (model == null) CharacterBuilder.Club(rig, A.bruteArmor, 1.3f, 0.42f); break;
             case EnemyType.Caster:
                 CharacterBuilder.Orb(rig, rig.handL, boltMat, 0.3f);
                 CharacterBuilder.Club(rig, A.iron, 1.4f, 0.12f); // staff
                 break;
             case EnemyType.Stalker:
+                if (model != null) break;
                 CharacterBuilder.Fang(rig, rig.handR, A.stalkerSkin, A.bolt, "ClawR", out _);
                 CharacterBuilder.Fang(rig, rig.handL, A.stalkerSkin, A.bolt, "ClawL", out _);
                 break;
@@ -139,6 +158,14 @@ public class Enemy : MonoBehaviour
         }
 
         stunMax = t == EnemyType.Boss ? 320f : t == EnemyType.Brute ? 110f : 45f;
+        if (elite)
+        {
+            stunMax = 200f;
+            var el = new GameObject("EliteLight").AddComponent<Light>();
+            el.transform.SetParent(transform, false);
+            el.transform.localPosition = new Vector3(0, 3.2f * scale, 0.6f);
+            el.type = LightType.Point; el.color = new Color(1f, 0.7f, 0.3f); el.range = 7f; el.intensity = 2.2f;
+        }
 
         cc.height = 2f * scale;
         cc.radius = 0.45f * scale;
@@ -159,6 +186,69 @@ public class Enemy : MonoBehaviour
         FX.Shards(transform.position, A.spawnRing, 8, 5f, 0.1f);
         SFX.Play(SFX.S.Spawn, t == EnemyType.Boss ? 1f : 0.25f, t == EnemyType.Boss ? 0.6f : 1f);
         if (t == EnemyType.Boss) SFX.Play(SFX.S.Roar, 1f, bossKind == 1 ? 1.3f : bossKind == 2 ? 0.8f : 1f);
+        if (model != null && (t == EnemyType.Boss || t == EnemyType.Brute)) model.Play("Roar", 0.2f);
+    }
+
+    void InitTotem(int mapIndex)
+    {
+        var A = GameAssets.I;
+        displayName = Missions.TotemName[Mathf.Clamp(mapIndex, 0, 2)];
+        health.SetMax(mapIndex == 2 ? 200f : 240f);
+        speed = 0f; damage = 0f; poiseMax = 9999f; knockResist = 1f; scale = 1.3f;
+        stunMax = 99999f;
+        var stone = mapIndex == 1 ? A.frostStone : mapIndex == 2 ? A.stormStone : A.darkStone;
+        var glow = mapIndex == 1 ? A.frostGlow : mapIndex == 2 ? A.stormGlow : A.fire;
+        rig = new Rig { scale = scale };
+        rig.visual = CharacterBuilder.Pivot("Visual", transform, Vector3.zero);
+        rig.head = rig.torso = rig.handR = rig.handL = rig.visual;
+        CharacterBuilder.Part(rig, PrimitiveType.Cylinder, rig.visual, new Vector3(0, 0.25f, 0), new Vector3(2.0f, 0.25f, 2.0f), stone);
+        CharacterBuilder.Part(rig, PrimitiveType.Cube, rig.visual, new Vector3(0, 2.0f, 0), new Vector3(0.9f, 3.6f, 0.9f), stone, new Vector3(0, 45, 0));
+        CharacterBuilder.Part(rig, PrimitiveType.Cube, rig.visual, new Vector3(0, 4.1f, 0), new Vector3(0.6f, 0.9f, 0.6f), stone, new Vector3(30, 45, 30));
+        for (int i = 0; i < 4; i++) // glowing rune cracks
+            CharacterBuilder.Part(rig, PrimitiveType.Cube, rig.visual, Quaternion.Euler(0, 45 + i * 90, 0) * new Vector3(0, 1.4f + i * 0.55f, 0.45f), new Vector3(0.22f, 0.6f, 0.05f), glow, new Vector3(0, 45 + i * 90, 0), true);
+        CharacterBuilder.Part(rig, PrimitiveType.Sphere, rig.visual, new Vector3(0, 4.8f, 0), Vector3.one * 0.55f, glow, default, true);
+        totemLight = new GameObject("TotemLight").AddComponent<Light>();
+        totemLight.transform.SetParent(rig.visual, false);
+        totemLight.transform.localPosition = new Vector3(0, 4.6f, 0);
+        totemLight.type = LightType.Point; totemLight.range = 10f; totemLight.intensity = 2.5f;
+        totemLight.color = mapIndex == 1 ? new Color(0.4f, 0.8f, 1f) : mapIndex == 2 ? new Color(0.6f, 0.55f, 1f) : new Color(1f, 0.45f, 0.15f);
+        cc.height = 4.5f; cc.radius = 0.9f; cc.center = new Vector3(0, 2.25f, 0);
+        mpb = new MaterialPropertyBlock();
+        health.Damaged += OnDamaged;
+        health.Died += OnDied;
+        All.Add(this);
+        state = State.Spawning; stateTimer = 1.2f;
+        totemSpawnT = Random.Range(3f, 5f);
+        rig.visual.localPosition = Vector3.down * 5f;
+        FX.Ring(transform.position, A.spawnRing, 3f, 1f);
+        FX.Shake(0.3f);
+        SFX.Play(SFX.S.Boom, 0.5f, 0.6f);
+    }
+
+    void UpdateTotem(float dt)
+    {
+        flash = Mathf.MoveTowards(flash, 0f, dt * 6f);
+        if (state == State.Spawning)
+        {
+            rig.visual.localPosition = Vector3.Lerp(rig.visual.localPosition, Vector3.zero, dt * 4f);
+            stateTimer -= dt;
+            if (stateTimer <= 0f) { rig.visual.localPosition = Vector3.zero; state = State.Chase; }
+        }
+        if (totemLight != null) totemLight.intensity = 2f + Mathf.Sin(Time.time * 4f) * 0.8f + flash * 4f;
+        bool active = GameManager.I == null || GameManager.I.InputEnabled;
+        totemSpawnT -= dt;
+        if (active && totemSpawnT <= 0f)
+        {
+            totemSpawnT = Random.Range(6.5f, 9f);
+            int others = 0; foreach (var e in All) if (e.type != EnemyType.Totem) others++;
+            if (others < 7)
+            {
+                var pos = transform.position + Quaternion.Euler(0, Random.Range(0, 360f), 0) * Vector3.forward * 2.6f;
+                GameManager.I?.Spawn(Random.value < 0.25f ? EnemyType.Stalker : EnemyType.Grunt, pos);
+                FX.Ring(transform.position, GameAssets.I.spawnRing, 2.5f, 0.5f);
+            }
+        }
+        TintRenderers();
     }
 
     void BuildBoss(GameAssets A)
@@ -169,15 +259,17 @@ public class Enemy : MonoBehaviour
             case 1:
                 glow = A.frostGlow; lightCol = new Color(0.4f, 0.8f, 1f);
                 CharacterBuilder.GreatSword(rig, A.frostBossArmor, A.frostGlow, 2.2f); // rime glaive
+                if (model == null)
                 for (int i = -2; i <= 2; i++) // crown of ice
                     CharacterBuilder.Part(rig, PrimitiveType.Cube, rig.head, new Vector3(i * 0.1f, 0.55f + (2 - Mathf.Abs(i)) * 0.05f, 0.05f),
                         new Vector3(0.06f, 0.22f + (2 - Mathf.Abs(i)) * 0.1f, 0.06f), A.crystal, new Vector3(0, 45, -i * 12f), true);
-                CharacterBuilder.Part(rig, PrimitiveType.Cube, rig.torso, new Vector3(0, 0.95f, -0.25f), new Vector3(1.0f, 0.5f, 0.06f), A.crystal, new Vector3(-20, 0, 0), true);
+                if (model == null) CharacterBuilder.Part(rig, PrimitiveType.Cube, rig.torso, new Vector3(0, 0.95f, -0.25f), new Vector3(1.0f, 0.5f, 0.06f), A.crystal, new Vector3(-20, 0, 0), true);
                 break;
             case 2:
                 glow = A.stormGlow; lightCol = new Color(0.6f, 0.6f, 1f);
                 CharacterBuilder.Maul(rig, A.stormBossArmor, A.stormBossArmor, A.stormGlow, out _);
                 // lightning-rod spikes on the shoulders
+                if (model == null)
                 foreach (var arm in new[] { rig.armL, rig.armR })
                     CharacterBuilder.Part(rig, PrimitiveType.Cube, arm, new Vector3(0, 0.35f, 0), new Vector3(0.07f, 0.5f, 0.07f), A.stormGlow, default, true);
                 break;
@@ -186,7 +278,7 @@ public class Enemy : MonoBehaviour
                 CharacterBuilder.GreatSword(rig, A.bossArmor, A.bossGlow, 1.8f);
                 break;
         }
-        CharacterBuilder.Part(rig, PrimitiveType.Sphere, rig.torso, new Vector3(0, 0.45f, 0.2f), new Vector3(0.22f, 0.22f, 0.1f), glow, default, true);
+        if (model == null) CharacterBuilder.Part(rig, PrimitiveType.Sphere, rig.torso, new Vector3(0, 0.45f, 0.2f), new Vector3(0.22f, 0.22f, 0.1f), glow, default, true);
         var l = new GameObject("BossLight").AddComponent<Light>();
         l.transform.SetParent(transform, false);
         l.transform.localPosition = new Vector3(0, 3.5f, 1f);
@@ -213,6 +305,7 @@ public class Enemy : MonoBehaviour
     {
         if (state == State.Dead || rig == null) return;
         float dt = Time.deltaTime;
+        if (type == EnemyType.Totem) { UpdateTotem(dt); return; }
         float timeMul = freezeTimer > 0f ? 0.4f : 1f;
         freezeTimer -= dt;
         staggerImmune -= dt;
@@ -392,6 +485,15 @@ public class Enemy : MonoBehaviour
             default: SetPose(new Vector3(-160, 30, 0), new Vector3(10, 0, -30), new Vector3(-10, 30, 0), new Vector3(10, 0, 0)); break;
         }
         stateTimer = w;
+        if (model != null)
+        {
+            string clip = a switch
+            {
+                Attack.Swipe => "Attack", Attack.Slam => "Slam", Attack.Charge => "Roar",
+                Attack.Bolt => "Cast", Attack.Volley => "Cast", Attack.Nova => "Slam", Attack.SpikeLine => "Slam", Attack.Storm => "Cast", _ => "Attack"
+            };
+            model.Play(clip, 0.1f, a == Attack.Charge ? 0f : w);
+        }
     }
 
     void Strike(PlayerController p, float dist, Vector3 dirToPlayer, bool alive)
@@ -433,6 +535,7 @@ public class Enemy : MonoBehaviour
             case Attack.Charge:
                 chargeDir = transform.forward;
                 chargeHit = false;
+                model?.ToLocomotion();
                 SFX.Play(SFX.S.Roar, 0.5f, 1.3f);
                 state = State.Charging; stateTimer = 0.75f;
                 break;
@@ -508,6 +611,13 @@ public class Enemy : MonoBehaviour
 
     void Animate(float moveSpeed, float dt)
     {
+        if (model != null)
+        {
+            if (state == State.Chase || state == State.Charging || state == State.Spawning)
+                model.Locomotion(state == State.Charging ? 1f : Mathf.Clamp01(moveSpeed / Mathf.Max(0.1f, speed)));
+            TintRenderers();
+            return;
+        }
         walkCycle += dt * (moveSpeed > 0.3f ? 4f + moveSpeed * 1.2f : 0f);
         float swing = moveSpeed > 0.3f ? Mathf.Sin(walkCycle) * 35f : 0f;
         rig.legL.localRotation = Quaternion.Slerp(rig.legL.localRotation, Quaternion.Euler(swing, 0, 0), dt * 12f);
@@ -519,7 +629,11 @@ public class Enemy : MonoBehaviour
         rig.armL.localRotation = Quaternion.Slerp(rig.armL.localRotation, armLT * Quaternion.Inverse(armMod), k);
         rig.torso.localRotation = Quaternion.Slerp(rig.torso.localRotation, torsoT, k);
         rig.handR.localRotation = Quaternion.Slerp(rig.handR.localRotation, handRT, k);
+        TintRenderers();
+    }
 
+    void TintRenderers()
+    {
         // Map tint, telegraph glow during windup, freeze tint, hit flash
         Color tint = type == EnemyType.Boss ? Color.white : mapTint;
         if (freezeTimer > 0f) tint = new Color(0.55f, 0.8f, 1.2f);
@@ -539,11 +653,12 @@ public class Enemy : MonoBehaviour
 
     public void Stagger(float seconds, bool force)
     {
-        if (state == State.Dead || state == State.Spawning || state == State.Stunned || state == State.Executed) return;
+        if (state == State.Dead || state == State.Spawning || state == State.Stunned || state == State.Executed || type == EnemyType.Totem) return;
         if (!force && !IsLight && poise < poiseMax) return;
         poise = 0f;
         state = State.Stagger;
         stateTimer = seconds;
+        model?.Play("Hit", 0.05f);
     }
 
     void OnDamaged(DamageInfo info)
@@ -552,6 +667,7 @@ public class Enemy : MonoBehaviour
         var dir = transform.position - info.source; dir.y = 0;
         if (dir.sqrMagnitude > 0.001f) knock = dir.normalized * info.knockback * (1f - knockResist);
         FX.Shards(transform.position + Vector3.up * scale * 1.2f, GameAssets.I.shard, 4, 4f, 0.07f);
+        if (type == EnemyType.Totem) { knock = Vector3.zero; return; }
 
         poise += info.amount * (info.heavy ? 1.6f : 1f);
         if (info.fromPlayer && state != State.Stunned && state != State.Executed && state != State.Spawning)
@@ -563,6 +679,7 @@ public class Enemy : MonoBehaviour
                 stun = stunMax;
                 state = State.Stunned;
                 stateTimer = type == EnemyType.Boss ? 3.5f : 4.5f;
+                model?.Play("Stunned", 0.15f);
                 FX.Ring(transform.position, GameAssets.I.shockwave, 2f * scale, 0.4f);
                 SFX.Play(SFX.S.Parry, 0.6f, 0.6f);
                 GameManager.I?.ShowMessage("STUNNED!  [V] EXECUTE", 1.2f);
@@ -577,6 +694,7 @@ public class Enemy : MonoBehaviour
         {
             phase2 = true;
             GameManager.I?.ShowMessage(BossDefs.Enrage[bossKind], 2f);
+            model?.Play("Roar", 0.15f);
             var mat = bossKind == 1 ? GameAssets.I.frostGlow : bossKind == 2 ? GameAssets.I.stormGlow : GameAssets.I.bossGlow;
             FX.Ring(transform.position, mat, 9f, 0.7f);
             FX.Shake(1.2f);
@@ -604,6 +722,7 @@ public class Enemy : MonoBehaviour
         if (state != State.Stunned) return false;
         state = State.Executed;
         stun = 0f;
+        model?.Play("Hit", 0.1f);
         knock = Vector3.zero;
         SetPose(new Vector3(-30, 0, 70), new Vector3(-30, 0, -70), new Vector3(-35, 0, 0), new Vector3(0, 0, 0));
         return true;
@@ -638,7 +757,14 @@ public class Enemy : MonoBehaviour
             SFX.Play(SFX.S.Roar, 1f, 0.6f);
             SFX.Play(SFX.S.Boom, 1f, 0.5f);
         }
-        float dropChance = type == EnemyType.Grunt ? 0.25f : type == EnemyType.Brute ? 0.75f : type == EnemyType.Boss ? 0f : 0.33f;
+        if (type == EnemyType.Totem)
+        {
+            FX.Ring(transform.position, GameAssets.I.shockwave, 5f, 0.5f);
+            SFX.Play(SFX.S.Shatter, 0.9f, 0.6f);
+            FX.Shake(0.7f);
+        }
+        if (elite) { FX.HitStop(0.15f); FX.SlowMo(1.2f, 0.3f); SFX.Play(SFX.S.Roar, 0.9f, 0.7f); }
+        float dropChance = elite || type == EnemyType.Totem ? 1f : type == EnemyType.Grunt ? 0.25f : type == EnemyType.Brute ? 0.75f : type == EnemyType.Boss ? 0f : 0.33f;
         if (Random.value < dropChance) HealthOrb.Spawn(transform.position + Vector3.up * 0.8f);
         GameManager.I?.OnEnemyKilled(this);
         StartCoroutine(DeathRoutine());
@@ -647,6 +773,19 @@ public class Enemy : MonoBehaviour
     IEnumerator DeathRoutine()
     {
         float t = 0f;
+        if (model != null)
+        {
+            model.Play("Death", 0.1f);
+            yield return new WaitForSeconds(type == EnemyType.Boss ? 3.5f : 2.4f);
+            while (t < 1f)
+            {
+                t += Time.deltaTime * 0.8f;
+                rig.visual.localPosition = Vector3.down * t * 0.8f * scale;
+                yield return null;
+            }
+            Destroy(gameObject);
+            yield break;
+        }
         var start = rig.visual.localRotation;
         var end = Quaternion.Euler(-88f, 0, 0);
         while (t < 1f)

@@ -41,6 +41,13 @@ public class AutoTest : MonoBehaviour
                 float d = Vector3.Distance(e.transform.position, p.transform.position);
                 if (d < best) { best = d; nearest = e; }
             }
+            var gmI = GameManager.I;
+            if (gmI.HasWaypoint)
+            {
+                var d = gmI.Waypoint - p.transform.position; d.y = 0;
+                if (d.magnitude > 1.5f) p.autoMoveWorld = d.normalized;
+                if (nearest == null && d.sqrMagnitude > 1f) { cam.yaw = Mathf.LerpAngle(cam.yaw, Quaternion.LookRotation(d).eulerAngles.y, Time.unscaledDeltaTime * 2f); cam.pitch = 14f; }
+            }
             if (nearest != null)
             {
                 var to = nearest.transform.position - p.transform.position; to.y = 0;

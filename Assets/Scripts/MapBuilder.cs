@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 // Builds one of the three realms at runtime (geometry, lights, fog, weather).
-public static class MapBuilder
+public static partial class MapBuilder
 {
     static Transform root;
     static System.Random rnd;
@@ -20,6 +20,8 @@ public static class MapBuilder
             case 2: Stormspire(); break;
             default: Colosseum(); break;
         }
+        Polish(map);
+        BuildJourney(map);
         // Invisible boundary so nobody leaves the arena.
         for (int i = 0; i < 24; i++)
         {
@@ -72,6 +74,128 @@ public static class MapBuilder
         sun.shadowBias = 0.03f; sun.shadowNormalBias = 0.3f;
         sunGo.transform.rotation = Quaternion.Euler(sunEuler);
         RenderSettings.sun = sun;
+        lastSunColor = sunColor; lastSunEuler = sunEuler; lastFog = fog;
+    }
+
+    static Color lastSunColor, lastFog;
+    static Vector3 lastSunEuler;
+
+    // ------------------------------------------------------------------ cinematic lighting pass (all realms)
+    static void Polish(int map)
+    {
+        var A = GameAssets.I;
+        // 1) Rim / back light opposite the sun: separates the characters from the background.
+        var rimGo = new GameObject("RimLight");
+        rimGo.transform.SetParent(root, false);
+        rimGo.transform.rotation = Quaternion.Euler(18f, lastSunEuler.y + 180f, 0f);
+        var rim = rimGo.AddComponent<Light>();
+        rim.type = LightType.Directional;
+        rim.color = map == 1 ? new Color(1f, 0.78f, 0.6f) : map == 2 ? new Color(0.75f, 0.6f, 1f) : new Color(0.45f, 0.6f, 1f);
+        rim.intensity = map == 1 ? 0.45f : 0.6f;
+        rim.shadows = LightShadows.None;
+
+        // 2) Reflection probe so metal armour and wet stone reflect the realm instead of looking flat.
+        var probeGo = new GameObject("ReflectionProbe");
+        probeGo.transform.SetParent(root, false);
+        probeGo.transform.position = new Vector3(0, 3f, 0);
+        var probe = probeGo.AddComponent<ReflectionProbe>();
+        probe.mode = ReflectionProbeMode.Realtime;
+        probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+        probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+        probe.size = new Vector3(90, 40, 90);
+        probe.resolution = 128;
+        probe.intensity = 0.75f;
+        probe.clearFlags = ReflectionProbeClearFlags.SolidColor; // don't mirror the sun disc on glossy floors
+        probe.backgroundColor = lastFog * 0.7f;
+        probe.boxProjection = false;
+        probeGo.AddComponent<ProbeRefresher>();
+
+        // 3) Distant mountain ranges in layers, fading into the fog (Stormspire already has its peaks).
+        if (map != 2)
+        {
+            var rock = map == 1 ? A.frostStone : A.obsidian;
+            for (int layer = 0; layer < 2; layer++)
+            {
+                int n = layer == 0 ? 16 : 22;
+                for (int i = 0; i < n; i++)
+                {
+                    float a = (i + R(-0.3f, 0.3f)) / n * Mathf.PI * 2f;
+                    float r = layer == 0 ? R(52f, 64f) : R(72f, 95f);
+                    float hgt = layer == 0 ? R(14f, 30f) : R(30f, 60f);
+                    float wdt = R(14f, 26f);
+                    var peak = Deco(PrimitiveType.Cube, root, Polar(a, r, hgt * 0.35f), new Vector3(wdt, hgt, wdt * 0.8f), rock,
+                        new Vector3(R(-10f, 10f), a * -Mathf.Rad2Deg + R(-20f, 20f), 45f + R(-8f, 8f)));
+                    peak.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                    if (map == 1 && layer == 1) // snow caps
+                        Deco(PrimitiveType.Cube, root, peak.position + Vector3.up * hgt * 0.32f, new Vector3(wdt * 0.45f, hgt * 0.22f, wdt * 0.38f), A.snow, peak.eulerAngles);
+                    if (map == 0 && rnd.NextDouble() < 0.3) // lava seams glowing on far ridges
+                        Deco(PrimitiveType.Cube, root, peak.position + Vector3.up * R(-2f, hgt * 0.25f), new Vector3(R(0.6f, 1.4f), hgt * 0.5f, R(0.6f, 1.4f)), A.fire, new Vector3(R(-15, 15), R(0, 360), R(-15, 15)));
+                }
+            }
+        }
+
+        // 4) Low ground mist drifting through the arena.
+        if (A.mist != null)
+        {
+            var go = new GameObject("GroundMist");
+            go.transform.SetParent(root, false);
+            go.transform.position = new Vector3(0, 0.6f, 0);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true; main.duration = 10f; main.prewarm = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(12f, 18f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.1f, 0.5f);
+            main.startSize = new ParticleSystem.MinMaxCurve(7f, 14f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            var mc = Color.Lerp(lastFog, Color.white, map == 1 ? 0.5f : 0.25f);
+            main.startColor = new Color(mc.r, mc.g, mc.b, map == 1 ? 0.16f : 0.11f);
+            main.maxParticles = 140;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission; em.rateOverTime = 9f;
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(56, 0.6f, 56);
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.3f), new GradientAlphaKey(1f, 0.7f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var rot = ps.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-0.1f, 0.1f);
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = A.mist;
+            r.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+            r.sortingFudge = 10f;
+            go.AddComponent<FollowPlayer>();
+            ps.Play();
+        }
+
+        // 5) Shafts of light falling through the haze, angled along the sun.
+        if (A.shaft != null)
+        {
+            var sunRot = Quaternion.Euler(lastSunEuler);
+            var down = sunRot * Vector3.forward; // direction the light travels
+            int count = map == 2 ? 4 : 6;
+            var sc = Color.Lerp(lastSunColor, Color.white, 0.2f);
+            for (int i = 0; i < count; i++)
+            {
+                float a = (i + R(-0.3f, 0.3f)) / count * Mathf.PI * 2f;
+                var foot = Polar(a, R(6f, 20f), 0f);
+                float len = R(30f, 45f);
+                var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                Object.DestroyImmediate(go.GetComponent<Collider>());
+                go.name = "LightShaft";
+                go.transform.SetParent(root, false);
+                go.transform.position = foot - down * len * 0.5f;
+                go.transform.localScale = new Vector3(R(3f, 6f), len, 1f);
+                var rr = go.GetComponent<Renderer>();
+                rr.sharedMaterial = A.shaft;
+                rr.shadowCastingMode = ShadowCastingMode.Off;
+                var mpb = new MaterialPropertyBlock();
+                mpb.SetColor("_TintColor", new Color(sc.r, sc.g, sc.b, map == 1 ? 0.07f : 0.09f));
+                rr.SetPropertyBlock(mpb);
+                var bb = go.AddComponent<AxisBillboard>();
+                bb.axis = -down;
+            }
+        }
     }
 
     static Transform Deco(PrimitiveType type, Transform parent, Vector3 pos, Vector3 scale, Material mat, Vector3 euler = default)
@@ -147,6 +271,7 @@ public static class MapBuilder
         vel.z = new ParticleSystem.MinMaxCurve(velocity.z - 0.6f, velocity.z + 0.6f);
         var r = go.GetComponent<ParticleSystemRenderer>();
         r.sharedMaterial = GameAssets.I.trail;
+        go.AddComponent<FollowPlayer>();
         if (stretch) { r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.06f; r.lengthScale = 1f; }
         ps.Play();
     }
@@ -162,6 +287,8 @@ public static class MapBuilder
         Deco(PrimitiveType.Cylinder, root, new Vector3(0, 0.005f, 0), new Vector3(46, 0.005f, 46), A.arenaFloor);
         Deco(PrimitiveType.Cylinder, root, new Vector3(0, 0.012f, 0), new Vector3(14, 0.005f, 14), A.stone);
         Deco(PrimitiveType.Cylinder, root, new Vector3(0, 0.018f, 0), new Vector3(3, 0.005f, 3), A.rune);
+        Deco(PrimitiveType.Cylinder, root, new Vector3(0, 0.022f, 0), new Vector3(2.6f, 0.005f, 2.6f), A.darkStone); // glowing ring, not a blown-out disc
+        Deco(PrimitiveType.Cylinder, root, new Vector3(0, 0.026f, 0), new Vector3(0.5f, 0.005f, 0.5f), A.rune);
 
         for (int i = 0; i < 48; i++)
         {
@@ -256,6 +383,7 @@ public static class MapBuilder
         Ground(A.snow);
         Deco(PrimitiveType.Cylinder, root, new Vector3(0, 0.01f, 0), new Vector3(20, 0.005f, 20), A.ice);
         Deco(PrimitiveType.Cylinder, root, new Vector3(0, 0.016f, 0), new Vector3(2.5f, 0.005f, 2.5f), A.crystal);
+        Deco(PrimitiveType.Cylinder, root, new Vector3(0, 0.02f, 0), new Vector3(2.1f, 0.005f, 2.1f), A.ice);
         // cracks in the frozen lake
         for (int i = 0; i < 10; i++)
         {
@@ -439,5 +567,32 @@ public static class MapBuilder
         Weather(new Color(0.7f, 0.75f, 1f, 0.55f), 700f, 0.05f, new Vector3(-3f, -26f, 1f), true, 1.6f);
         root.Find("Weather").position = new Vector3(0, 30f, 0);
         root.gameObject.AddComponent<StormAmbience>();
+    }
+}
+
+// Re-renders the realtime reflection probe once the realm has been built (and once more after lights settle).
+public class ProbeRefresher : MonoBehaviour
+{
+    System.Collections.IEnumerator Start()
+    {
+        var p = GetComponent<ReflectionProbe>();
+        yield return null;
+        p.RenderProbe();
+        yield return new WaitForSeconds(1f);
+        p.RenderProbe();
+    }
+}
+
+// Quad that stays aligned with an axis (a light shaft) but turns around it to face the camera.
+public class AxisBillboard : MonoBehaviour
+{
+    public Vector3 axis = Vector3.up;
+    void LateUpdate()
+    {
+        var cam = Camera.main; if (cam == null) return;
+        var ax = axis.normalized;
+        var toCam = Vector3.ProjectOnPlane(cam.transform.position - transform.position, ax);
+        if (toCam.sqrMagnitude < 1e-4f) return;
+        transform.rotation = Quaternion.LookRotation(-toCam.normalized, ax);
     }
 }

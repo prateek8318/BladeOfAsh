@@ -15,7 +15,7 @@ public class GameManager : MonoBehaviour
     static int carriedScore, carriedKills;
     static float carriedTime;
 
-    enum Phase { MainMenu, Select, Story, Tutorial, Countdown, Fighting, Victory, GameOver }
+    enum Phase { MainMenu, Select, Story, Tutorial, Explore, Countdown, Fighting, Victory, GameOver }
     Phase phase = Phase.MainMenu;
     bool paused;
 
@@ -40,6 +40,40 @@ public class GameManager : MonoBehaviour
     int startWave;
     float victoryTime;
 
+    // ---- Missions (one per wave) + in-game dialogue
+    Mission mission;
+    float missionT, holdProgress;
+    Vector3 holdPos;
+    GameObject holdMarker;
+    Enemy huntTarget;
+    readonly Queue<string> dialogue = new Queue<string>();
+    string dlgSpeaker, dlgLine;
+    float dlgT, dlgDur;
+    public bool HasHoldTarget => phase == Phase.Fighting && mission != null && mission.kind == MissionKind.Hold;
+    public Vector3 HoldTarget => holdPos;
+
+    // ---- Journey (big map): explore between combat areas, then the great gate into the boss arena
+    Vector3 arenaCenter = Vector3.zero;
+    float arenaRadius = 21f;
+    JourneyZone activeZone;
+    Vector3 lastSafe;
+    float safeT, fade, fadeTarget;
+    bool inBossArena;
+    static int checkpoint;
+    static bool fromCheckpoint;
+    bool introPending;
+    bool placePending; Vector3 placePos; float placeYaw;
+    void PlacePlayer(Vector3 pos, float yaw)
+    {
+        placePos = pos; placeYaw = yaw;
+        if (PlayerController.I != null && PlayerController.I.isActiveAndEnabled) { PlayerController.I.Teleport(pos, yaw); placePending = false; }
+        else placePending = true;
+    }
+    public bool HasWaypoint => phase == Phase.Explore || HasHoldTarget;
+    public Vector3 Waypoint => phase == Phase.Explore ? ExploreTarget : holdPos;
+    Vector3 ExploreTarget => waveIndex < MapBuilder.Zones.Count ? MapBuilder.Zones[waveIndex].center : MapBuilder.GatePos;
+    string ExploreTargetName => waveIndex < MapBuilder.Zones.Count ? MapBuilder.Zones[waveIndex].name : MapBuilder.GateName;
+
     // Menus
     enum Page { Main, Controls, Credits, WorldMap }
     Page page = Page.Main;
@@ -62,7 +96,7 @@ public class GameManager : MonoBehaviour
     GUIStyle big, mid, small, center, tiny, cardTitle, menuItem, storyBody, storyHead;
     Texture2D worldMap, disc, ring, arrow, gradL, gradV;
 
-    public bool InputEnabled => !paused && !cineActive && (phase == Phase.Fighting || phase == Phase.Countdown || phase == Phase.Tutorial);
+    public bool InputEnabled => !paused && !cineActive && (phase == Phase.Fighting || phase == Phase.Countdown || phase == Phase.Tutorial || phase == Phase.Explore);
     public bool CineActive => cineActive;
 
     // ---- Cinematics
@@ -110,6 +144,8 @@ public class GameManager : MonoBehaviour
         }
 
         MapBuilder.Build(SelectedMap);
+        if (fromCheckpoint) { startWave = checkpoint; fromCheckpoint = false; }
+        else checkpoint = startWave;
 
         if (skipTitle)
         {
@@ -157,12 +193,22 @@ public class GameManager : MonoBehaviour
 
     void BeginRun()
     {
-        phase = Phase.Countdown;
         waveIndex = startWave - 1;
         NextWave();
+        if (waveIndex >= MapBuilder.Zones.Count) EnterBossArena(false);
+        else
+        {
+            phase = Phase.Explore;
+            for (int i = 0; i < waveIndex; i++) { MapBuilder.Zones[i].entry.SetImmediate(false); MapBuilder.Zones[i].exit.SetImmediate(false); }
+            var z = MapBuilder.Zones[waveIndex];
+            Vector3 pos = waveIndex == 0 ? MapBuilder.StartPos : z.entryPoint;
+            float yaw = waveIndex == 0 ? MapBuilder.StartYaw : Quaternion.LookRotation(Flat(z.center - z.entryPoint)).eulerAngles.y;
+            PlacePlayer(pos, yaw);
+            lastSafe = pos;
+        }
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-        if (!AutoTest.Enabled || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cine") >= 0) CineRealmIntro();
+        if (!AutoTest.Enabled || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cine") >= 0) introPending = true;
         else ShowMessage(Map.name, 2.4f);
     }
 
@@ -199,7 +245,12 @@ public class GameManager : MonoBehaviour
         if (helpTimer > 0f && phase != Phase.MainMenu && phase != Phase.Select && !paused) helpTimer -= Time.unscaledDeltaTime;
         if (Input.GetKeyDown(KeyCode.H) && InputEnabled) helpTimer = helpTimer > 0f ? 0f : 9999f;
 
+        if (placePending && PlayerController.I != null) { PlayerController.I.Teleport(placePos, placeYaw); placePending = false; }
+        else if (introPending && PlayerController.I != null) { introPending = false; CineRealmIntro(); }
         UpdateMusic();
+        UpdateDialogue();
+        fade = Mathf.MoveTowards(fade, fadeTarget, Time.unscaledDeltaTime * 2.2f);
+        UpdateFallSafety();
 
         if (paused) { UpdatePause(); return; }
         if (cineActive)
@@ -246,6 +297,11 @@ public class GameManager : MonoBehaviour
                 if (back) { SetPaused(true); break; }
                 UpdateTutorial();
                 break;
+            case Phase.Explore:
+                if (back) { SetPaused(true); break; }
+                runTime += Time.deltaTime;
+                UpdateExplore();
+                break;
             case Phase.Countdown:
                 if (back) { SetPaused(true); break; }
                 runTime += Time.deltaTime;
@@ -253,8 +309,7 @@ public class GameManager : MonoBehaviour
                 if (countdown <= 0f)
                 {
                     phase = Phase.Fighting;
-                    foreach (var t in Waves[waveIndex]) pending.Enqueue(t);
-                    ShowMessage(waveIndex == Waves.Length - 1 ? BossDefs.Rise[Map.bossKind] : $"WAVE {waveIndex + 1}", 1.6f);
+                    StartMission();
                 }
                 break;
             case Phase.Fighting:
@@ -268,11 +323,11 @@ public class GameManager : MonoBehaviour
                     if (e.type == EnemyType.Boss) { boss = e; CineBossIntro(e); }
                     spawnTimer = 0.55f;
                 }
-                if (pending.Count == 0 && Enemy.All.Count == 0)
+                if (waveIndex >= Waves.Length - 1)
                 {
-                    if (waveIndex >= Waves.Length - 1) { phase = Phase.Victory; victoryTime = 0f; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
-                    else { phase = Phase.Countdown; NextWave(); }
+                    if (pending.Count == 0 && Enemy.All.Count == 0) { phase = Phase.Victory; victoryTime = 0f; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
                 }
+                else UpdateMission();
                 break;
             case Phase.Victory:
                 victoryTime += Time.unscaledDeltaTime;
@@ -362,9 +417,11 @@ public class GameManager : MonoBehaviour
         });
     }
 
-    void Retry()
+    void Retry(bool useCheckpoint = true)
     {
         Time.timeScale = 1f;
+        fromCheckpoint = useCheckpoint;
+        if (!useCheckpoint) checkpoint = 0;
         skipTitle = true; pendingChapterIntro = false;
         carriedScore = 0; carriedKills = 0; carriedTime = 0;
         Reload();
@@ -374,6 +431,7 @@ public class GameManager : MonoBehaviour
     {
         Time.timeScale = 1f;
         storyMode = false; pendingChapterIntro = false;
+        PlayerController.bonusHealth = 0f; PlayerController.bonusDamage = 0f; EmberChest.opened = 0;
         Carry(false);
         Reload();
     }
@@ -406,7 +464,7 @@ public class GameManager : MonoBehaviour
         switch (i)
         {
             case 0: SetPaused(false); break;
-            case 1: Retry(); break;
+            case 1: Retry(false); break;
             case 2: pauseControls = true; break;
             case 3: BackToMenu(); break;
             case 4: Application.Quit(); break;
@@ -419,6 +477,7 @@ public class GameManager : MonoBehaviour
         switch (phase)
         {
             case Phase.Tutorial: t = Music.Track.Battle; pitch = 0.92f; break;
+            case Phase.Explore: t = Music.Track.Menu; pitch = SelectedMap == 1 ? 0.94f : SelectedMap == 2 ? 1.03f : 1f; break;
             case Phase.Countdown:
             case Phase.Fighting:
                 bool bossWave = waveIndex >= Waves.Length - 1 && (phase == Phase.Fighting || countdown < 2f);
@@ -436,6 +495,7 @@ public class GameManager : MonoBehaviour
     void Carry(bool next)
     {
         skipTitle = next;
+        checkpoint = 0; fromCheckpoint = false;
         carriedScore = next ? score : 0;
         carriedKills = next ? kills : 0;
         carriedTime = next ? runTime : 0f;
@@ -462,31 +522,362 @@ public class GameManager : MonoBehaviour
     void NextWave()
     {
         waveIndex++;
-        countdown = waveIndex == 0 ? 2.5f : 4f;
-        if (waveIndex > 0 && waveIndex != startWave)
+        mission = Missions.Get(SelectedMap, waveIndex);
+        countdown = 3f;
+        if (waveIndex > 0 && waveIndex != startWave) PlayerController.I?.health.Heal(40f);
+        foreach (var l in mission.intro) dialogue.Enqueue(l);
+    }
+
+    // ================================================================ Journey
+    void UpdateExplore()
+    {
+        var p = PlayerController.I; if (p == null) return;
+        var pp = Flat(p.transform.position);
+        if (waveIndex < MapBuilder.Zones.Count)
         {
-            ShowMessage("WAVE CLEARED", 2f);
-            PlayerController.I?.health.Heal(40f);
+            var z = MapBuilder.Zones[waveIndex];
+            if (Vector3.Distance(pp, Flat(z.center)) < z.radius - 3.5f) EnterZone(z);
+        }
+        else if (Vector3.Distance(pp, Flat(MapBuilder.GatePos)) < 4.5f && fadeTarget == 0f)
+            StartCoroutine(GateTransition());
+    }
+
+    void EnterZone(JourneyZone z)
+    {
+        activeZone = z;
+        arenaCenter = Flat(z.center); arenaRadius = z.radius;
+        z.entry.Set(true); z.exit.Set(true);
+        phase = Phase.Countdown;
+        countdown = 2.8f;
+        FX.Shake(0.4f);
+        ShowWeapon(z.name);
+    }
+
+    System.Collections.IEnumerator GateTransition()
+    {
+        fadeTarget = 1f;
+        SFX.Play(SFX.S.Spawn, 0.8f, 0.5f);
+        yield return new WaitForSecondsRealtime(0.7f);
+        EnterBossArena(true);
+        checkpoint = waveIndex;
+        yield return new WaitForSecondsRealtime(0.35f);
+        fadeTarget = 0f;
+    }
+
+    void EnterBossArena(bool announce)
+    {
+        inBossArena = true;
+        arenaCenter = Vector3.zero; arenaRadius = 21f;
+        PlacePlayer(new Vector3(0, 0, -12f), 0f);
+        lastSafe = new Vector3(0, 0, -12f);
+        phase = Phase.Countdown;
+        countdown = announce ? 4f : 3f;
+        if (announce) ShowWeapon(MapBuilder.GateName);
+    }
+
+    void UpdateFallSafety()
+    {
+        var p = PlayerController.I;
+        if (p == null || !(phase == Phase.Explore || phase == Phase.Countdown || phase == Phase.Fighting)) return;
+        safeT -= Time.deltaTime;
+        var pos = p.transform.position;
+        if (safeT <= 0f && pos.y > -0.3f && pos.y < 0.6f) { lastSafe = pos; safeT = 0.5f; }
+        if (pos.y < -8f) { p.Teleport(phase == Phase.Explore ? lastSafe : arenaCenter + Vector3.back * 3f, p.transform.eulerAngles.y); p.health.TakeDamage(new DamageInfo { amount = 10f, source = pos }); }
+        // enemies that somehow leave the fight are pulled back in
+        foreach (var e in Enemy.All)
+            if (e != null && e.transform.position.y < -8f)
+            {
+                var cc = e.GetComponent<CharacterController>(); if (cc != null) cc.enabled = false;
+                e.transform.position = arenaCenter + Vector3.up * 0.2f;
+                if (cc != null) cc.enabled = true;
+            }
+    }
+
+    // ================================================================ Missions
+    void StartMission()
+    {
+        missionT = 0f; holdProgress = 0f; huntTarget = null;
+        var wave = Waves[waveIndex];
+        switch (mission.kind)
+        {
+            case MissionKind.Boss:
+                foreach (var t in wave) pending.Enqueue(t);
+                ShowMessage(BossDefs.Rise[Map.bossKind], 1.8f);
+                return;
+            case MissionKind.Destroy:
+            {
+                float a0 = Random.Range(0f, 360f);
+                for (int i = 0; i < mission.count; i++)
+                {
+                    float a = (a0 + i * 360f / mission.count + Random.Range(-15f, 15f)) * Mathf.Deg2Rad;
+                    Spawn(EnemyType.Totem, arenaCenter + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * arenaRadius * Random.Range(0.55f, 0.72f));
+                }
+                for (int i = 0; i < wave.Length / 2; i++) pending.Enqueue(wave[i]);
+                break;
+            }
+            case MissionKind.Hunt:
+            {
+                Enemy.nextElite = true;
+                var pp = PlayerController.I != null ? PlayerController.I.transform.position : Vector3.zero;
+                huntTarget = Spawn(EnemyType.Brute, arenaCenter - Flat(pp - arenaCenter + Vector3.right * 0.01f).normalized * arenaRadius * 0.7f);
+                FX.Ring(huntTarget.transform.position, GameAssets.I.shockwave, 5f, 0.8f);
+                SFX.Play(SFX.S.Roar, 1f, 0.75f);
+                for (int i = 0; i < Mathf.Min(4, wave.Length); i++) pending.Enqueue(wave[i]);
+                break;
+            }
+            case MissionKind.Hold:
+            {
+                var pp = PlayerController.I != null ? PlayerController.I.transform.position : Vector3.zero;
+                float a = Random.Range(0f, Mathf.PI * 2f);
+                holdPos = arenaCenter + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * Mathf.Min(9f, arenaRadius * 0.55f);
+                if (Vector3.Distance(holdPos, pp) < 6f) holdPos = arenaCenter * 2f - holdPos;
+                BuildHoldMarker();
+                foreach (var t in wave) pending.Enqueue(t);
+                break;
+            }
+            default:
+                foreach (var t in wave) pending.Enqueue(t);
+                break;
+        }
+        ShowMessage(mission.title, 2.2f);
+        SFX.Play(SFX.S.Spawn, 0.6f, 0.7f);
+    }
+
+    void UpdateMission()
+    {
+        float dt = Time.deltaTime;
+        missionT += dt;
+        var wave = Waves[waveIndex];
+        bool endless = mission.kind == MissionKind.Hold || mission.kind == MissionKind.Survive;
+        if (endless && pending.Count == 0 && Enemy.All.Count < 4)
+            foreach (var t in wave) if (t != EnemyType.Boss) pending.Enqueue(t);
+
+        switch (mission.kind)
+        {
+            case MissionKind.Hold:
+            {
+                var p = PlayerController.I;
+                bool inside = p != null && Vector3.Distance(Flat(p.transform.position), holdPos) < 3.6f;
+                int contest = 0;
+                foreach (var e in Enemy.All) if (Vector3.Distance(Flat(e.transform.position), holdPos) < 3.6f) contest++;
+                if (inside) holdProgress += dt / mission.seconds * (contest > 0 ? 0.45f : 1f);
+                if (holdMarker != null)
+                {
+                    holdMarker.transform.Rotate(0, dt * (inside ? 90f : 20f), 0);
+                    var l = holdMarker.GetComponentInChildren<Light>();
+                    if (l != null) l.intensity = 2f + holdProgress * 5f + (inside ? Mathf.Sin(Time.time * 10f) : 0f);
+                }
+                if (holdProgress >= 1f) CompleteMission(true);
+                break;
+            }
+            case MissionKind.Survive:
+                if (missionT >= mission.seconds) CompleteMission(true);
+                break;
+            default:
+                if (pending.Count == 0 && Enemy.All.Count == 0) CompleteMission(false);
+                break;
         }
     }
+
+    static Vector3 Flat(Vector3 v) { v.y = 0; return v; }
+
+    void CompleteMission(bool purge)
+    {
+        if (purge)
+        {
+            pending.Clear();
+            var p = PlayerController.I;
+            var c = p != null ? p.transform.position : Vector3.zero;
+            FX.Ring(c, GameAssets.I.shockwave, 22f, 0.9f);
+            FX.Shake(1f);
+            FX.SlowMo(1f, 0.3f);
+            SFX.Play(SFX.S.Boom, 1f, 0.7f);
+            foreach (var e in Enemy.All.ToArray())
+                e.health.TakeDamage(new DamageInfo { amount = 99999, source = c, knockback = 18, heavy = true, fromPlayer = true });
+        }
+        if (holdMarker != null) { FX.Ring(holdPos, GameAssets.I.shockwave, 8f, 0.6f); Destroy(holdMarker); holdMarker = null; }
+        huntTarget = null;
+        score += 1000;
+        ShowMessage("MISSION COMPLETE", 2.4f);
+        foreach (var l in mission.outro) dialogue.Enqueue(l);
+        if (activeZone != null)
+        {
+            activeZone.entry.Set(false); activeZone.exit.Set(false);
+            activeZone = null;
+            ShowWeapon("THE PATH OPENS");
+        }
+        phase = Phase.Explore;
+        NextWave();
+        checkpoint = waveIndex;
+    }
+
+    void BuildHoldMarker()
+    {
+        var A = GameAssets.I;
+        var glow = SelectedMap == 1 ? A.frostGlow : SelectedMap == 2 ? A.stormGlow : A.fire;
+        holdMarker = new GameObject("HoldMarker");
+        holdMarker.transform.position = holdPos;
+        GameObject P(PrimitiveType t, Vector3 pos, Vector3 sc, Material m, Vector3 eul = default)
+        {
+            var g = GameObject.CreatePrimitive(t);
+            Destroy(g.GetComponent<Collider>());
+            g.transform.SetParent(holdMarker.transform, false);
+            g.transform.localPosition = pos; g.transform.localScale = sc; g.transform.localEulerAngles = eul;
+            g.GetComponent<Renderer>().sharedMaterial = m;
+            g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return g;
+        }
+        P(PrimitiveType.Cylinder, new Vector3(0, 0.05f, 0), new Vector3(7.4f, 0.04f, 7.4f), A.darkStone);
+        for (int i = 0; i < 16; i++)
+        {
+            float a = i / 16f * 360f;
+            P(PrimitiveType.Cube, Quaternion.Euler(0, a, 0) * new Vector3(0, 0.12f, 3.5f), new Vector3(0.9f, 0.08f, 0.18f), glow, new Vector3(0, a, 0));
+        }
+        for (int i = 0; i < 4; i++)
+            P(PrimitiveType.Cube, Quaternion.Euler(0, i * 90f + 45f, 0) * new Vector3(0, 1.1f, 3.9f), new Vector3(0.45f, 2.2f, 0.45f), A.darkStone, new Vector3(0, i * 90f + 45f, 0));
+        if (A.shaft != null) // soft pillar of light marking the zone
+        {
+            var beam = P(PrimitiveType.Quad, new Vector3(0, 10f, 0), new Vector3(3.2f, 20f, 1f), A.shaft);
+            var lc = SelectedMap == 1 ? new Color(0.5f, 0.85f, 1f) : SelectedMap == 2 ? new Color(0.7f, 0.6f, 1f) : new Color(1f, 0.6f, 0.25f);
+            var mpb = new MaterialPropertyBlock(); mpb.SetColor("_TintColor", new Color(lc.r, lc.g, lc.b, 0.35f));
+            beam.GetComponent<Renderer>().SetPropertyBlock(mpb);
+            beam.AddComponent<AxisBillboard>().axis = Vector3.up;
+        }
+        P(PrimitiveType.Sphere, new Vector3(0, 0.6f, 0), Vector3.one * 0.9f, glow);
+        var l = new GameObject("HoldLight").AddComponent<Light>();
+        l.transform.SetParent(holdMarker.transform, false);
+        l.transform.localPosition = new Vector3(0, 2.5f, 0);
+        l.type = LightType.Point; l.range = 12f; l.intensity = 2f;
+        l.color = SelectedMap == 1 ? new Color(0.45f, 0.8f, 1f) : SelectedMap == 2 ? new Color(0.65f, 0.6f, 1f) : new Color(1f, 0.55f, 0.2f);
+        FX.Ring(holdPos, A.spawnRing, 5f, 0.8f);
+    }
+
+    string MissionProgress()
+    {
+        if (mission == null) return "";
+        switch (mission.kind)
+        {
+            case MissionKind.Destroy:
+            {
+                int left = 0; foreach (var e in Enemy.All) if (e.type == EnemyType.Totem) left++;
+                return left > 0 ? $"{Missions.TotemName[SelectedMap]}s remaining: {left}" : "Finish the survivors";
+            }
+            case MissionKind.Hold: return $"{Missions.HoldName[SelectedMap]}  {Mathf.FloorToInt(holdProgress * 100f)}%";
+            case MissionKind.Survive: return $"Survive  {Mathf.CeilToInt(Mathf.Max(0f, mission.seconds - missionT))}s";
+            case MissionKind.Hunt: return huntTarget != null && !huntTarget.health.IsDead ? "Hunt the champion" : "Finish the survivors";
+            case MissionKind.Slay: return $"Enemies remaining: {Enemy.All.Count + pending.Count}";
+            default: return "";
+        }
+    }
+
+    // ================================================================ Dialogue (subtitles)
+    void UpdateDialogue()
+    {
+        if (cineActive || paused) return;
+        if (!(phase == Phase.Countdown || phase == Phase.Fighting || phase == Phase.Victory || phase == Phase.Explore)) { dialogue.Clear(); dlgLine = null; return; }
+        dlgT += Time.unscaledDeltaTime;
+        if (dlgLine != null && dlgT < dlgDur) return;
+        dlgLine = null;
+        if (dialogue.Count == 0) return;
+        var raw = dialogue.Dequeue();
+        int bar = raw.IndexOf('|');
+        dlgSpeaker = bar > 0 ? raw.Substring(0, bar) : "";
+        dlgLine = bar > 0 ? raw.Substring(bar + 1) : raw;
+        if (dlgSpeaker == "HERO") dlgSpeaker = HeroDef.All[SelectedHero].title.Split(' ')[0].ToUpper();
+        dlgT = 0f; dlgDur = Mathf.Clamp(1.4f + dlgLine.Length / 17f, 2.6f, 7f);
+    }
+
+    void DrawDialogue(float w, float h)
+    {
+        if (dlgLine == null || cineActive) return;
+        float a = Mathf.Clamp01(dlgT * 4f) * Mathf.Clamp01((dlgDur - dlgT) * 3f);
+        Color sc = dlgSpeaker == "EMBER" ? new Color(1f, 0.7f, 0.25f)
+                 : dlgSpeaker == HeroDef.All[SelectedHero].title.Split(' ')[0].ToUpper() ? HeroDef.All[SelectedHero].accent
+                 : new Color(0.85f, 0.45f, 1f);
+        float bw = Mathf.Min(980f, w - 200f), y = h - 215f;
+        Box(new Rect((w - bw) * 0.5f, y - 4, bw, 62), new Color(0, 0, 0, 0.45f * a));
+        Shadowed(new Rect(0, y, w, 24), dlgSpeaker, new GUIStyle(center) { fontSize = 15, fontStyle = FontStyle.Bold }, new Color(sc.r, sc.g, sc.b, a));
+        Shadowed(new Rect((w - bw) * 0.5f + 10, y + 22, bw - 20, 34), dlgLine, new GUIStyle(center) { fontSize = 20, wordWrap = true }, new Color(1, 1, 1, a));
+    }
+
+    void DrawMissionUI(float w, float h)
+    {
+        if (mission == null) return;
+        // mission card while the next mission is being prepared
+        if (phase == Phase.Countdown && !cineActive)
+        {
+            float a = Mathf.Clamp01(countdown * 1.5f) * Mathf.Clamp01((7.2f - countdown) * 2f);
+            Shadowed(new Rect(0, h * 0.14f, w, 26), waveIndex >= Waves.Length - 1 ? "FINAL MISSION" : $"MISSION {waveIndex + 1} / {Waves.Length}", new GUIStyle(center) { fontSize = 16, fontStyle = FontStyle.Bold }, new Color(1f, 0.75f, 0.4f, a));
+            Glow(new Rect(0, h * 0.14f + 24, w, 56), mission.title, new GUIStyle(big) { fontSize = 40 }, new Color(1f, 0.92f, 0.8f, a), a * 0.6f);
+            Shadowed(new Rect(0, h * 0.14f + 80, w, 28), mission.objective + $"   ·   begins in {Mathf.CeilToInt(countdown)}", new GUIStyle(center) { fontSize = 18 }, new Color(1, 1, 1, a * 0.85f));
+        }
+        if (phase == Phase.Explore && !cineActive)
+        {
+            var pl = PlayerController.I;
+            float dist = pl != null ? Vector3.Distance(Flat(pl.transform.position), Flat(ExploreTarget)) : 0f;
+            Shadowed(new Rect(0, 24, w, 24), waveIndex < MapBuilder.Zones.Count ? $"NEXT  ·  MISSION {waveIndex + 1}: {mission.title}" : "THE FINAL TRIAL", new GUIStyle(center) { fontSize = 15, fontStyle = FontStyle.Bold }, new Color(1f, 0.75f, 0.4f, 0.95f));
+            Shadowed(new Rect(0, 46, w, 24), $"Travel to {ExploreTargetName}   ·   {Mathf.RoundToInt(dist)}m", new GUIStyle(center) { fontSize = 16 }, Color.white);
+            DrawWaypoint(w, h, ExploreTarget + Vector3.up * 3f, ExploreTargetName, 0f);
+            return;
+        }
+        if (phase != Phase.Fighting || cineActive) return;
+        // objective tracker (top centre, under any boss bar)
+        bool topBar = (boss != null && !boss.health.IsDead) || (huntTarget != null && !huntTarget.health.IsDead);
+        float ty = topBar ? 96f : 24f;
+        if (mission.kind != MissionKind.Boss)
+        {
+            Shadowed(new Rect(0, ty, w, 24), mission.title, new GUIStyle(center) { fontSize = 15, fontStyle = FontStyle.Bold }, new Color(1f, 0.75f, 0.4f, 0.95f));
+            Shadowed(new Rect(0, ty + 22, w, 24), MissionProgress(), new GUIStyle(center) { fontSize = 16 }, Color.white);
+            if (mission.kind == MissionKind.Hold || mission.kind == MissionKind.Survive)
+            {
+                float f = mission.kind == MissionKind.Hold ? holdProgress : missionT / mission.seconds;
+                float bw = 320f;
+                Box(new Rect((w - bw) * 0.5f - 2, ty + 50, bw + 4, 10), new Color(0, 0, 0, 0.7f));
+                Box(new Rect((w - bw) * 0.5f, ty + 52, bw * Mathf.Clamp01(f), 6), RealmColor[SelectedMap]);
+            }
+        }
+        if (mission.kind == MissionKind.Hold) DrawWaypoint(w, h, holdPos + Vector3.up * 2.5f, Missions.HoldName[SelectedMap], 3.6f);
+    }
+
+    // world-space marker, clamped to the screen edge when off-screen
+    void DrawWaypoint(float w, float h, Vector3 world, string label, float holdRadius)
+    {
+        if (Camera.main != null && PlayerController.I != null)
+        {
+            var cam = Camera.main; float ui = Screen.height / h;
+            var sp = cam.WorldToScreenPoint(world);
+            bool behind = sp.z < 0f;
+            Vector2 q = new Vector2(sp.x / ui, (Screen.height - sp.y) / ui);
+            if (behind) q = new Vector2(w - q.x, h - 60f);
+            q.x = Mathf.Clamp(q.x, 40f, w - 40f); q.y = Mathf.Clamp(q.y, 120f, h - 160f);
+            float d = Vector3.Distance(Flat(PlayerController.I.transform.position), Flat(world));
+            var col = RealmColor[SelectedMap];
+            float pulse = 1f + 0.15f * Mathf.Sin(Time.unscaledTime * 5f);
+            Tex(new Rect(q.x - 14 * pulse, q.y - 14 * pulse, 28 * pulse, 28 * pulse), ring, col);
+            Tex(new Rect(q.x - 6, q.y - 6, 12, 12), disc, col);
+            Shadowed(new Rect(q.x - 120, q.y + 16, 240, 22), d < holdRadius ? "HOLD!" : $"{label}  {Mathf.RoundToInt(d)}m", new GUIStyle(center) { fontSize = 14, fontStyle = FontStyle.Bold }, col);
+        }
+    }
+
 
     Vector3 RandomSpawnPoint()
     {
         var p = PlayerController.I != null ? PlayerController.I.transform.position : Vector3.zero;
-        for (int i = 0; i < 10; i++)
+        float rad = arenaRadius * 0.8f;
+        for (int i = 0; i < 12; i++)
         {
             float a = Random.Range(0f, Mathf.PI * 2f);
-            var pos = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * arenaSpawnRadius * Random.Range(0.6f, 1f);
+            var pos = arenaCenter + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * rad * Random.Range(0.55f, 1f);
             if (Vector3.Distance(pos, p) > 7f) return pos;
         }
-        return -p.normalized * arenaSpawnRadius;
+        return arenaCenter - Flat(p - arenaCenter).normalized * rad;
     }
 
     public Enemy Spawn(EnemyType t, Vector3 pos)
     {
         var go = new GameObject(t.ToString());
         go.transform.position = pos + Vector3.up * 0.1f;
-        var toCenter = -pos; toCenter.y = 0;
+        var toCenter = arenaCenter - pos; toCenter.y = 0;
         if (toCenter.sqrMagnitude > 0.01f) go.transform.rotation = Quaternion.LookRotation(toCenter);
         go.AddComponent<CharacterController>();
         go.AddComponent<Health>();
@@ -506,7 +897,7 @@ public class GameManager : MonoBehaviour
         kills++;
         int baseScore = e.type switch
         {
-            EnemyType.Grunt => 100, EnemyType.Brute => 350, EnemyType.Caster => 200, EnemyType.Stalker => 250, _ => 5000
+            EnemyType.Grunt => 100, EnemyType.Brute => e.elite ? 2000 : 350, EnemyType.Caster => 200, EnemyType.Stalker => 250, EnemyType.Totem => 400, _ => 5000
         };
         int combo = PlayerController.I != null ? PlayerController.I.Combo : 0;
         score += Mathf.RoundToInt(baseScore * (1f + combo * 0.1f));
@@ -596,10 +987,11 @@ public class GameManager : MonoBehaviour
             float a = Mathf.Lerp(start, behind, e);
             float r = Mathf.Lerp(30f, 5.5f, e);
             float y = Mathf.Lerp(16f, 2.6f, Ease(Mathf.Clamp01(k * 1.15f)));
-            var center = Vector3.Lerp(Vector3.zero, hero, e);
+            var ahead = hero + p.transform.forward * 22f;
+            var center = Vector3.Lerp(ahead, hero, e);
             pos = center + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * r + Vector3.up * y;
-            look = Vector3.Lerp(Vector3.up * 3f, hero + Vector3.up * 1.7f, Ease(Mathf.Clamp01(k * 1.3f)));
-        }, title, sub, true, true, 55f, 5f, true, () => ShowMessage("SURVIVE", 1.4f));
+            look = Vector3.Lerp(ahead + Vector3.up * 3f, hero + Vector3.up * 1.7f, Ease(Mathf.Clamp01(k * 1.3f)));
+        }, title, sub, true, true, 55f, 5f, true, () => ShowMessage(inBossArena ? "SURVIVE" : "BEGIN THE JOURNEY", 1.6f));
         SFX.Play(SFX.S.Boom, 0.6f, 0.6f);
     }
 
@@ -880,7 +1272,7 @@ public class GameManager : MonoBehaviour
         foreach (var e in Enemy.All)
         {
             if (e == null || e.health.IsDead) continue;
-            var sp = cam.WorldToScreenPoint(e.transform.position + Vector3.up * (2.45f * e.Scale + 0.2f));
+            var sp = cam.WorldToScreenPoint(e.transform.position + Vector3.up * (e.type == EnemyType.Totem ? 5.6f : 2.45f * e.Scale + 0.2f));
             if (sp.z < 0.5f || sp.z > 40f) continue;
             float x = sp.x / ui, y = (Screen.height - sp.y) / ui;
             if (e.IsStunned)
@@ -892,7 +1284,9 @@ public class GameManager : MonoBehaviour
                 Glow(new Rect(x - 120, y - 40, 240, 30), can ? "[V]  EXECUTE" : "STUNNED", new GUIStyle(mid) { fontSize = can ? 22 : 16 }, col, can ? pulse : 0.3f);
             }
             if (e.type == EnemyType.Boss) continue; // boss has the big bar at the top
-            bool show = e.health.Fraction < 0.999f || e.StunFraction > 0.01f || e.trainingDummy;
+            if (e == huntTarget) continue; // champion has the big bar at the top
+            bool show = e.health.Fraction < 0.999f || e.StunFraction > 0.01f || e.trainingDummy || e.type == EnemyType.Totem;
+            if (e.type == EnemyType.Totem) Shadowed(new Rect(x - 90, y - 22, 180, 20), e.displayName.ToUpper(), new GUIStyle(center) { fontSize = 12, fontStyle = FontStyle.Bold }, new Color(1f, 0.75f, 0.3f, 0.9f));
             if (!show) continue;
             float bw = 70f;
             Box(new Rect(x - bw * 0.5f - 2, y - 2, bw + 4, 13), new Color(0, 0, 0, 0.7f));
@@ -1150,7 +1544,7 @@ public class GameManager : MonoBehaviour
             Glow(new Rect(0, h * 0.3f, w, 90), head, big, win ? new Color(1f, 0.8f, 0.3f) : new Color(0.9f, 0.15f, 0.1f));
             int mins = Mathf.FloorToInt(runTime / 60f), secs = Mathf.FloorToInt(runTime % 60f);
             Shadowed(new Rect(0, h * 0.3f + 90, w, 40), $"Score {score:N0}   ·   Kills {kills}   ·   Time {mins}:{secs:00}", mid, Color.white);
-            string next = win ? (last ? "ENTER  play again from the first realm" : $"ENTER  journey on to {MapDef.All[SelectedMap + 1].name}") : "ENTER  rise again and retry this realm";
+            string next = win ? (last ? "ENTER  play again from the first realm" : $"ENTER  journey on to {MapDef.All[SelectedMap + 1].name}") : "ENTER  rise again from the last checkpoint";
             Shadowed(new Rect(0, h * 0.3f + 150, w, 40), next, mid, new Color(1, 1, 1, 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 4f)));
             Shadowed(new Rect(0, h * 0.3f + 195, w, 30), "M  main menu", center, new Color(1, 1, 1, 0.6f));
         }
@@ -1161,6 +1555,7 @@ public class GameManager : MonoBehaviour
         }
 
         if (cineActive) DrawCineOverlay(w, h);
+        if (fade > 0.001f) Box(new Rect(0, 0, w, h), new Color(0, 0, 0, fade));
         if (paused) DrawPause(w, h);
     }
 
@@ -1445,7 +1840,7 @@ public class GameManager : MonoBehaviour
         }
 
         Shadowed(new Rect(w - 330, 22, 300, 30), $"SCORE  {score:N0}", new GUIStyle(mid) { alignment = TextAnchor.MiddleRight }, Color.white);
-        Shadowed(new Rect(w - 430, 54, 400, 26), $"{Map.name}  ·  Wave {Mathf.Max(1, waveIndex + 1)} / {Waves.Length}  ·  Kills {kills}", new GUIStyle(small) { alignment = TextAnchor.MiddleRight }, new Color(1, 1, 1, 0.8f));
+        Shadowed(new Rect(w - 430, 54, 400, 26), $"{Map.name}  ·  Mission {Mathf.Max(1, waveIndex + 1)} / {Waves.Length}  ·  Kills {kills}", new GUIStyle(small) { alignment = TextAnchor.MiddleRight }, new Color(1, 1, 1, 0.8f));
         if (storyMode) Shadowed(new Rect(w - 430, 78, 400, 24), $"STORY  ·  Chapter {SelectedMap + 1} of {MapDef.All.Length}", new GUIStyle(small) { alignment = TextAnchor.MiddleRight, fontSize = 14 }, new Color(1f, 0.75f, 0.4f, 0.8f));
 
         if (boss != null && !boss.health.IsDead)
@@ -1456,8 +1851,17 @@ public class GameManager : MonoBehaviour
             Bar(new Rect((w - bw) * 0.5f, 56, bw, 20), boss.health.Fraction, boss.Phase2 ? Color.Lerp(bc, Color.red, 0.5f) : bc, new Color(0.08f, 0.04f, 0.12f));
         }
 
-        if (phase == Phase.Countdown && countdown < 3.2f)
-            Shadowed(new Rect(0, h * 0.2f, w, 80), waveIndex == Waves.Length - 1 ? $"Something stirs... {Mathf.CeilToInt(countdown)}" : $"Next wave in {Mathf.CeilToInt(countdown)}", mid, new Color(1, 1, 1, 0.9f));
+        else if (huntTarget != null && !huntTarget.health.IsDead)
+        {
+            float bw = Mathf.Min(620f, w * 0.5f);
+            var ec = new Color(1f, 0.72f, 0.3f);
+            Shadowed(new Rect(0, 20, w, 30), huntTarget.displayName, mid, ec);
+            Bar(new Rect((w - bw) * 0.5f, 56, bw, 16), huntTarget.health.Fraction, ec, new Color(0.12f, 0.07f, 0.02f));
+            Box(new Rect((w - bw) * 0.5f, 76, bw * huntTarget.StunFraction, 4), new Color(1f, 0.9f, 0.4f, 0.9f));
+        }
+
+        if (!cineActive) DrawMissionUI(w, h);
+        DrawDialogue(w, h);
 
         if (messageTimer > 0f && !string.IsNullOrEmpty(message))
         {
@@ -1506,13 +1910,19 @@ public class GameManager : MonoBehaviour
         Tex(new Rect(x, y, size, size), disc, new Color(tint.r * 0.25f, tint.g * 0.25f, tint.b * 0.25f, 0.7f));
         Tex(new Rect(x + R * 0.5f, y + R * 0.5f, R, R), ring, new Color(1, 1, 1, 0.12f));
 
-        // arena wall
-        for (int i = 0; i < 72; i++)
+        // area walls: the boss arena, or the journey's areas near the hero
+        void RingDots(Vector3 ctr, float rad, Color col)
         {
-            float a = i / 72f * Mathf.PI * 2f;
-            var q = ToMap(new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 23f, false, out bool inside);
-            if (inside) Box(new Rect(q.x - 1.5f, q.y - 1.5f, 3, 3), new Color(1f, 0.85f, 0.6f, 0.55f));
+            if (Vector3.Distance(Flat(ctr), Flat(pp)) > worldRange + rad + 5f) return;
+            for (int i = 0; i < 64; i++)
+            {
+                float a = i / 64f * Mathf.PI * 2f;
+                var q = ToMap(ctr + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * rad, false, out bool inside);
+                if (inside) Box(new Rect(q.x - 1.5f, q.y - 1.5f, 3, 3), col);
+            }
         }
+        RingDots(Vector3.zero, 23f, new Color(1f, 0.85f, 0.6f, 0.55f));
+        foreach (var z in MapBuilder.Zones) RingDots(z.center, z.radius + 1f, z == activeZone ? new Color(1f, 0.4f, 0.25f, 0.8f) : new Color(1f, 0.85f, 0.6f, 0.45f));
         // health orbs
         foreach (var o in HealthOrb.All)
         {
@@ -1525,11 +1935,18 @@ public class GameManager : MonoBehaviour
         {
             if (e == null) continue;
             var q = ToMap(e.transform.position, true, out bool inside);
-            float s = e.type == EnemyType.Boss ? 16f : e.type == EnemyType.Brute ? 11f : 8f;
-            Color col = e.type == EnemyType.Boss ? new Color(0.8f, 0.4f, 1f) : e.type == EnemyType.Caster ? new Color(1f, 0.4f, 0.8f) : new Color(1f, 0.2f, 0.15f);
+            float s = e.type == EnemyType.Boss || e.elite ? 16f : e.type == EnemyType.Brute || e.type == EnemyType.Totem ? 12f : 8f;
+            Color col = e.type == EnemyType.Boss ? new Color(0.8f, 0.4f, 1f) : e.elite || e.type == EnemyType.Totem ? new Color(1f, 0.75f, 0.2f) : e.type == EnemyType.Caster ? new Color(1f, 0.4f, 0.8f) : new Color(1f, 0.2f, 0.15f);
             if (!inside) col.a = 0.7f;
             Tex(new Rect(q.x - s * 0.5f - 1, q.y - s * 0.5f - 1, s + 2, s + 2), disc, new Color(0, 0, 0, 0.8f));
             Tex(new Rect(q.x - s * 0.5f, q.y - s * 0.5f, s, s), disc, col);
+        }
+        if (HasWaypoint)
+        {
+            var q = ToMap(Waypoint, true, out _);
+            float pz = 14f + 3f * Mathf.Sin(Time.unscaledTime * 5f);
+            Tex(new Rect(q.x - pz * 0.5f, q.y - pz * 0.5f, pz, pz), ring, RealmColor[SelectedMap]);
+            Tex(new Rect(q.x - 4, q.y - 4, 8, 8), disc, Color.white);
         }
         // north marker
         {
@@ -1547,7 +1964,8 @@ public class GameManager : MonoBehaviour
         Shadowed(new Rect(x - 20, y + size + 4, size + 40, 22), Map.name, new GUIStyle(center) { fontSize = 13, fontStyle = FontStyle.Bold }, tint);
         string obj = phase == Phase.Tutorial ? "OBJECTIVE: Complete your training"
             : phase == Phase.Fighting || phase == Phase.Countdown
-            ? (waveIndex >= Waves.Length - 1 ? "OBJECTIVE: Slay " + BossDefs.Names[Map.bossKind].Split(',')[0] : $"OBJECTIVE: Survive wave {Mathf.Max(1, waveIndex + 1)} of {Waves.Length}")
+            ? (mission != null ? "OBJECTIVE: " + mission.objective : "")
+            : phase == Phase.Explore ? "OBJECTIVE: Travel to " + ExploreTargetName
             : "";
         Shadowed(new Rect(x - 20, y + size + 22, 360, 22), obj, new GUIStyle(small) { fontSize = 13 }, new Color(1, 1, 1, 0.8f));
     }
@@ -1559,7 +1977,7 @@ public class GameManager : MonoBehaviour
         Tex(new Rect(0, 0, w * 0.55f, h), gradL, new Color(1, 1, 1, 0.8f));
         float x = 90;
         Glow(new Rect(x, h * 0.12f, 600, 90), "PAUSED", new GUIStyle(big) { alignment = TextAnchor.MiddleLeft, fontSize = 72 }, new Color(1f, 0.55f, 0.2f));
-        Shadowed(new Rect(x + 4, h * 0.12f + 84, 700, 26), $"{Map.name}  ·  Wave {Mathf.Max(1, waveIndex + 1)} / {Waves.Length}  ·  Score {score:N0}", small, new Color(1, 1, 1, 0.7f));
+        Shadowed(new Rect(x + 4, h * 0.12f + 84, 700, 26), $"{Map.name}  ·  Mission {Mathf.Max(1, waveIndex + 1)} / {Waves.Length}  ·  Score {score:N0}", small, new Color(1, 1, 1, 0.7f));
 
         if (pauseControls) { DrawControlsPanel(x, h * 0.36f); Shadowed(new Rect(x, h - 60, 600, 30), "ESC / ENTER  back", small, new Color(1, 1, 1, 0.6f)); return; }
 
