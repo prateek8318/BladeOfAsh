@@ -70,7 +70,7 @@ public class AutoTest : MonoBehaviour
         {
             var path = Path.Combine(shotDir, $"shot_{shot}.png");
             ScreenCapture.CaptureScreenshot(path);
-            Debug.Log($"[AutoTest] screenshot {path}  enemies={Enemy.All.Count} hp={(p != null ? p.health.current : -1)} combo={(p != null ? p.Combo : 0)} weapon={(p != null ? p.Weapon.ToString() : "-")}");
+            Debug.Log($"[AutoTest] screenshot {path}  enemies={Enemy.All.Count} hp={(p != null ? p.health.current : -1)} combo={(p != null ? p.Combo : 0)} weapon={(p != null ? p.Weapon.ToString() : "-")} fps={1f / Mathf.Max(0.0001f, Time.smoothDeltaTime):F0} game={Time.time:F1} real={t:F1}");
             shot++;
             nextShot += duration > 60f ? 12f : 6f;
         }
