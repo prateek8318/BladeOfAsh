@@ -217,6 +217,7 @@ public class GameManager : MonoBehaviour
         phase = Phase.Story;
         pages = p; pageIndex = 0; pageTime = 0f;
         onStoryDone = done;
+        NarratePage();
         rollingCredits = false;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
@@ -229,6 +230,7 @@ public class GameManager : MonoBehaviour
         if (!skipAll && pageIndex < pages.Length && pageTime < pages[pageIndex].body.Length / 55f) { pageTime = 99f; return; }
         pageIndex = skipAll ? pages.Length : pageIndex + 1;
         pageTime = 0f;
+        NarratePage();
         SFX.Play(SFX.S.Throw, 0.25f, 0.7f);
         if (pageIndex >= pages.Length)
         {
@@ -333,7 +335,7 @@ public class GameManager : MonoBehaviour
                 victoryTime += Time.unscaledDeltaTime;
                 if (storyMode)
                 {
-                    if (victoryTime > 3f) StoryAfterVictory();
+                    if (victoryTime > 9f || (victoryTime > 2.5f && Input.GetKeyDown(KeyCode.Return))) StoryAfterVictory();
                     break;
                 }
                 if (Input.GetKeyDown(KeyCode.Return))
@@ -417,6 +419,16 @@ public class GameManager : MonoBehaviour
         });
     }
 
+    // The narrator reads each story page aloud (stops when the page turns or the story ends).
+    void NarratePage()
+    {
+        Voice.Stop();
+        if (pages != null && pageIndex < pages.Length && !rollingCredits) Voice.Speak("NARRATOR", pages[pageIndex].body);
+    }
+
+    // Queue a line of in-game dialogue ("SPEAKER|text"), e.g. a boss taunt mid-fight.
+    public void Say(string line) { if (!string.IsNullOrEmpty(line)) dialogue.Enqueue(line); }
+
     void Retry(bool useCheckpoint = true)
     {
         Time.timeScale = 1f;
@@ -489,7 +501,7 @@ public class GameManager : MonoBehaviour
             default: t = Music.Track.Menu; break;
         }
         Music.Play(t, pitch);
-        Music.Duck(paused ? 0.35f : phase == Phase.GameOver ? 0.45f : 1f);
+        Music.Duck(paused ? 0.35f : phase == Phase.GameOver ? 0.45f : Voice.IsSpeaking ? 0.4f : 1f); // music steps back under voice-over
     }
 
     void Carry(bool next)
@@ -773,8 +785,12 @@ public class GameManager : MonoBehaviour
     // ================================================================ Dialogue (subtitles)
     void UpdateDialogue()
     {
-        if (cineActive || paused) return;
-        if (!(phase == Phase.Countdown || phase == Phase.Fighting || phase == Phase.Victory || phase == Phase.Explore)) { dialogue.Clear(); dlgLine = null; return; }
+        if (paused) return; // dialogue keeps going through cinematics (boss intros/deaths are voiced)
+        if (!(phase == Phase.Countdown || phase == Phase.Fighting || phase == Phase.Victory || phase == Phase.Explore))
+        {
+            if (dlgLine != null) Voice.Stop();
+            dialogue.Clear(); dlgLine = null; return;
+        }
         dlgT += Time.unscaledDeltaTime;
         if (dlgLine != null && dlgT < dlgDur) return;
         dlgLine = null;
@@ -784,12 +800,14 @@ public class GameManager : MonoBehaviour
         dlgSpeaker = bar > 0 ? raw.Substring(0, bar) : "";
         dlgLine = bar > 0 ? raw.Substring(bar + 1) : raw;
         if (dlgSpeaker == "HERO") dlgSpeaker = HeroDef.All[SelectedHero].title.Split(' ')[0].ToUpper();
-        dlgT = 0f; dlgDur = Mathf.Clamp(1.4f + dlgLine.Length / 17f, 2.6f, 7f);
+        dlgT = 0f;
+        float spoken = Voice.Speak(dlgSpeaker, dlgLine);
+        dlgDur = spoken > 0f ? spoken + 0.45f : Mathf.Clamp(1.4f + dlgLine.Length / 17f, 2.6f, 7f);
     }
 
     void DrawDialogue(float w, float h)
     {
-        if (dlgLine == null || cineActive) return;
+        if (dlgLine == null) return;
         float a = Mathf.Clamp01(dlgT * 4f) * Mathf.Clamp01((dlgDur - dlgT) * 3f);
         Color sc = dlgSpeaker == "EMBER" ? new Color(1f, 0.7f, 0.25f)
                  : dlgSpeaker == HeroDef.All[SelectedHero].title.Split(' ')[0].ToUpper() ? HeroDef.All[SelectedHero].accent
@@ -1023,6 +1041,7 @@ public class GameManager : MonoBehaviour
 
     void CineBossDeath(Enemy b)
     {
+        Say(BossDefs.LastWords[b.bossKind]); // heard as the camera circles the fallen tyrant
         Vector3 bp = b.transform.position; float s = b.Scale;
         float a0 = Random.Range(0f, Mathf.PI * 2f);
         RunCine(3.6f, (float k, out Vector3 pos, out Vector3 look) =>
@@ -1552,9 +1571,20 @@ public class GameManager : MonoBehaviour
         {
             float k = Mathf.Clamp01(victoryTime / 2f);
             Letterbox(w, h, k);
+            // chapter complete card
+            float a = Mathf.Clamp01((victoryTime - 0.6f) * 1.5f);
+            Box(new Rect(0, 0, w, h), new Color(0, 0, 0, 0.45f * a));
+            string[] roman = { "I", "II", "III", "IV", "V", "VI" };
+            Shadowed(new Rect(0, h * 0.27f, w, 30), $"CHAPTER {roman[Mathf.Clamp(SelectedMap, 0, roman.Length - 1)]}  ·  {Map.name}", new GUIStyle(center) { fontSize = 20, fontStyle = FontStyle.Bold }, new Color(1f, 0.75f, 0.4f, a));
+            Glow(new Rect(0, h * 0.27f + 34, w, 90), "CHAPTER COMPLETE", big, new Color(1f, 0.8f, 0.3f, a), a);
+            Box(new Rect(w * 0.5f - 220 * a, h * 0.27f + 128, 440 * a, 2), new Color(1f, 0.55f, 0.2f, 0.7f * a));
+            int mins = Mathf.FloorToInt(runTime / 60f), secs = Mathf.FloorToInt(runTime % 60f);
+            Shadowed(new Rect(0, h * 0.27f + 142, w, 40), $"{BossDefs.Fallen[Mathf.Clamp(Map.bossKind, 0, BossDefs.Fallen.Length - 1)]}", mid, new Color(1, 1, 1, 0.85f * a));
+            Shadowed(new Rect(0, h * 0.27f + 186, w, 40), $"Score {score:N0}   ·   Kills {kills}   ·   Time {mins}:{secs:00}", mid, new Color(1, 1, 1, a));
+            if (victoryTime > 2.5f) Shadowed(new Rect(0, h * 0.27f + 250, w, 30), "ENTER  continue the story", center, new Color(1, 1, 1, (0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 4f)) * a));
         }
 
-        if (cineActive) DrawCineOverlay(w, h);
+        if (cineActive) { DrawCineOverlay(w, h); DrawDialogue(w, h); } // voiced lines are subtitled in cinematics too
         if (fade > 0.001f) Box(new Rect(0, 0, w, h), new Color(0, 0, 0, fade));
         if (paused) DrawPause(w, h);
     }

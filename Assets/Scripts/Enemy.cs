@@ -694,6 +694,7 @@ public class Enemy : MonoBehaviour
         {
             phase2 = true;
             GameManager.I?.ShowMessage(BossDefs.Enrage[bossKind], 2f);
+            GameManager.I?.Say(BossDefs.Taunt[bossKind]);
             model?.Play("Roar", 0.15f);
             var mat = bossKind == 1 ? GameAssets.I.frostGlow : bossKind == 2 ? GameAssets.I.stormGlow : GameAssets.I.bossGlow;
             FX.Ring(transform.position, mat, 9f, 0.7f);

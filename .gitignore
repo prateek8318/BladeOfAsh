@@ -27,3 +27,7 @@
 
 # OS
 .DS_Store
+
+# Voice-over is rendered at build time by Editor/VoiceForge.cs (macOS speech engine)
+/Assets/Resources/VO/
+/Assets/Resources/VO.meta

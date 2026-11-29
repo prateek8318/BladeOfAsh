@@ -114,8 +114,25 @@ public class MapDef
 
 public static class BossDefs
 {
-    public static readonly string[] Names = { "VORTHAK, THE HOLLOW KING", "SKALDRA, THE RIME MATRIARCH", "OZREK, THE THUNDER TYRANT" };
-    public static readonly string[] Rise = { "THE HOLLOW KING RISES", "THE RIME MATRIARCH AWAKENS", "THE THUNDER TYRANT DESCENDS" };
-    public static readonly string[] Enrage = { "THE HOLLOW KING ENRAGES!", "SKALDRA SHATTERS HER CROWN!", "OZREK CALLS THE STORM!" };
-    public static readonly string[] Fallen = { "THE HOLLOW KING HAS FALLEN", "THE RIME MATRIARCH IS SHATTERED", "THE THUNDER TYRANT IS SILENCED" };
+    public static readonly string[] Names = { "VORTHAK, THE HOLLOW KING", "SKALDRA, THE RIME MATRIARCH", "OZREK, THE THUNDER TYRANT", "MORVAIN, THE ASH REGENT", "AURELION, THE ASHEN GOD" };
+    public static readonly string[] Rise = { "THE HOLLOW KING RISES", "THE RIME MATRIARCH AWAKENS", "THE THUNDER TYRANT DESCENDS", "THE ASH REGENT DRAWS HIS BLADE", "THE ASHEN GOD WAKES" };
+    public static readonly string[] Enrage = { "THE HOLLOW KING ENRAGES!", "SKALDRA SHATTERS HER CROWN!", "OZREK CALLS THE STORM!", "MORVAIN BURNS HIS LAST RESERVE!", "AURELION TAKES HIS TRUE FORM!" };
+    public static readonly string[] Fallen = { "THE HOLLOW KING HAS FALLEN", "THE RIME MATRIARCH IS SHATTERED", "THE THUNDER TYRANT IS SILENCED", "THE ASH REGENT IS BROKEN", "THE ASHEN GOD IS UNMADE" };
+    // Voiced mid-fight lines ("SPEAKER|text"): when the boss enrages, and with its last breath.
+    public static readonly string[] Taunt =
+    {
+        "VORTHAK|You cut me? I am a hundred years of ash! You cannot cut ash!",
+        "SKALDRA|Enough gentleness. Freeze, and be beautiful forever!",
+        "OZREK|I will split this mountain in half to bury you!",
+        "MORVAIN|You think I fear you? I have feared something far worse than you every day for a hundred years!",
+        "AURELION|Enough. Look upon what your kings once worshipped, and despair.",
+    };
+    public static readonly string[] LastWords =
+    {
+        "VORTHAK|The throne... was so... warm...",
+        "SKALDRA|So... cold... I only wanted them... to stop hurting...",
+        "OZREK|The sky... it was mine... it was...",
+        "MORVAIN|Fool... you have brought him... his heart...",
+        "AURELION|I was... the first fire... and you were... nothing...",
+    };
 }

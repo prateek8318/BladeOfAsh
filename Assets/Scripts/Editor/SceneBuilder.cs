@@ -20,6 +20,7 @@ public static class SceneBuilder
         if (!AssetDatabase.IsValidFolder(MatDir)) AssetDatabase.CreateFolder("Assets", "Materials");
         if (!AssetDatabase.IsValidFolder("Assets/Scenes")) AssetDatabase.CreateFolder("Assets", "Scenes");
 
+        VoiceForge.Generate(); // record any new/changed voice-over lines (Resources/VO)
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
         // ---------------- Managers + materials
