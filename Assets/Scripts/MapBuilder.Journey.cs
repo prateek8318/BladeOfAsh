@@ -107,7 +107,7 @@ public static partial class MapBuilder
         {
             float a = k / 6f * 360f + R(-10f, 10f);
             var dir = Quaternion.Euler(0, a, 0) * Vector3.forward;
-            Deco(PrimitiveType.Cube, root, center + dir * r * 0.42f + Vector3.up * 0.02f, new Vector3(0.12f, 0.01f, r * 0.45f), theme.accent, new Vector3(0, a, 0));
+            Deco(PrimitiveType.Cube, root, center + dir * r * 0.42f + Vector3.up * 0.02f, new Vector3(0.07f, 0.01f, r * 0.45f), jmap == 0 ? GameAssets.I.rune : theme.accent, new Vector3(0, a, 0)); // molten seam, not neon
         }
 
         // wall ring with openings
@@ -206,16 +206,32 @@ public static partial class MapBuilder
         var col = go.AddComponent<BoxCollider>();
         col.size = new Vector3(11f, 8f, 1f); col.center = new Vector3(0, 4f, 0);
         var vis = new GameObject("Bars").transform; vis.SetParent(go.transform, false);
+        // forged iron portcullis: round bars with spiked feet, riveted cross-beams, a dull ember seam at the base
+        var A = GameAssets.I;
+        var spike = WeaponMesh.Rod("gateSpike", 0.45f, 0.07f, 0.004f, 6);
         for (int i = -6; i <= 6; i++)
         {
-            var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var b = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             Object.DestroyImmediate(b.GetComponent<Collider>());
             b.transform.SetParent(vis, false);
-            b.transform.localPosition = new Vector3(i * 0.85f, 3f, 0);
-            b.transform.localScale = new Vector3(0.14f, 6f, 0.14f);
-            b.GetComponent<Renderer>().sharedMaterial = theme.accent;
-            b.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            b.transform.localPosition = new Vector3(i * 0.85f, 3.2f, 0);
+            b.transform.localScale = new Vector3(0.13f, 2.9f, 0.13f);
+            b.GetComponent<Renderer>().sharedMaterial = A.iron;
+            WeaponMesh.Add(null, vis, spike, A.iron, new Vector3(i * 0.85f, 0.4f, 0), new Vector3(90, 0, 0), false, "Spike");
         }
+        foreach (float y in new[] { 1.4f, 4.4f })
+        {
+            var cb = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.DestroyImmediate(cb.GetComponent<Collider>());
+            cb.transform.SetParent(vis, false);
+            cb.transform.localPosition = new Vector3(0, y, 0.02f); cb.transform.localScale = new Vector3(10.8f, 0.22f, 0.1f);
+            cb.GetComponent<Renderer>().sharedMaterial = A.iron;
+        }
+        var seam = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Object.DestroyImmediate(seam.GetComponent<Collider>());
+        seam.transform.SetParent(vis, false);
+        seam.transform.localPosition = new Vector3(0, 1.4f, -0.04f); seam.transform.localScale = new Vector3(10.6f, 0.05f, 0.04f);
+        seam.GetComponent<Renderer>().sharedMaterial = jmap == 0 ? A.rune : theme.accent;
         var top = GameObject.CreatePrimitive(PrimitiveType.Cube);
         Object.DestroyImmediate(top.GetComponent<Collider>());
         top.transform.SetParent(vis, false);
@@ -237,7 +253,8 @@ public static partial class MapBuilder
         foreach (int s in new[] { -1, 1 })
         {
             Solid(PrimitiveType.Cube, root, pos + right * s * 4.6f + Vector3.up * 7f, new Vector3(2.4f, 14f, 2.4f), theme.wall, rot.eulerAngles);
-            Deco(PrimitiveType.Cube, root, pos + right * s * 4.6f + Vector3.up * 14.6f, new Vector3(1.4f, 1.4f, 1.4f), theme.accent, new Vector3(45, rot.eulerAngles.y, 45));
+            Deco(PrimitiveType.Cylinder, root, pos + right * s * 4.6f + Vector3.up * 14.25f, new Vector3(2f, 0.25f, 2f), GameAssets.I.iron); // fire bowl
+            Flame(pos + right * s * 4.6f + Vector3.up * 14.4f, 1.1f, theme.light);
             PointLight(pos + right * s * 4.6f + Vector3.up * 13f - dir * 1.5f, theme.light, 14f, 2.6f, true, 0.4f);
         }
         Deco(PrimitiveType.Cube, root, pos + Vector3.up * 13.6f, new Vector3(12f, 1.6f, 2.6f), theme.wall, rot.eulerAngles);
@@ -264,7 +281,7 @@ public static partial class MapBuilder
         var A = GameAssets.I;
         Solid(PrimitiveType.Cube, root, pos + Vector3.up * 0.6f, new Vector3(0.45f, 1.2f, 0.45f), A.iron);
         Deco(PrimitiveType.Cube, root, pos + Vector3.up * 1.3f, new Vector3(1.1f, 0.3f, 1.1f), A.iron, new Vector3(0, 45, 0));
-        Deco(PrimitiveType.Sphere, root, pos + Vector3.up * 1.55f, new Vector3(0.7f, 0.6f, 0.7f), jmap == 2 ? A.stormGlow : A.fire);
+        Flame(pos + Vector3.up * 1.45f, 0.6f, jmap == 2 ? new Color(0.6f, 0.45f, 1f) : jmap == 1 ? new Color(0.45f, 0.75f, 1f) : new Color(1f, 0.55f, 0.18f));
         PointLight(pos + Vector3.up * 2.3f, theme.light, 11f, 2.2f, true, jmap == 2 ? 0.9f : 0.6f);
     }
 
@@ -280,8 +297,11 @@ public static partial class MapBuilder
     {
         var A = GameAssets.I;
         float h = R(5f, 8f);
-        Deco(PrimitiveType.Cube, root, pos + Vector3.up * h * 0.5f, new Vector3(0.3f, h, 0.3f), A.obsidian, new Vector3(R(-6, 6), R(0, 90), R(-6, 6)));
-        Deco(PrimitiveType.Cube, root, pos + Vector3.up * (h + 0.3f), new Vector3(0.35f, 0.6f, 0.35f), A.stormGlow, new Vector3(45, 0, 45));
+        // iron lightning rod on a stone footing, crackling with storm-fire at the tip
+        Deco(PrimitiveType.Cube, root, pos + Vector3.up * 0.4f, new Vector3(0.9f, 0.8f, 0.9f), A.obsidian, new Vector3(0, R(0, 90), 0));
+        Deco(PrimitiveType.Cylinder, root, pos + Vector3.up * h * 0.5f, new Vector3(0.12f, h * 0.5f, 0.12f), A.iron);
+        WeaponMesh.Add(null, root, WeaponMesh.Rod("rodTip", 0.7f, 0.09f, 0.004f, 6), A.iron, pos + Vector3.up * h, new Vector3(-90, 0, 0), false, "RodTip");
+        Flame(pos + Vector3.up * (h + 0.55f), 0.22f, new Color(0.62f, 0.5f, 1f));
     }
 
     static void Pine(Vector3 pos, float s)

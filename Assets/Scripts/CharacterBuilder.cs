@@ -331,35 +331,52 @@ public static class CharacterBuilder
         return rig;
     }
 
-    // Greatsword in the right hand. The blade points along the hand's +Z.
-    public static Transform GreatSword(Rig rig, Material grip, Material blade, float length = 1.5f)
+    static Material Steel => GameAssets.I.steel != null ? GameAssets.I.steel : GameAssets.I.iron;
+    static Material DarkSteel => GameAssets.I.darkSteel != null ? GameAssets.I.darkSteel : GameAssets.I.iron;
+    static Material Wrap => GameAssets.I.leather != null ? GameAssets.I.leather : GameAssets.I.iron;
+    static readonly Vector3 Sideways = new Vector3(0, 90, 0);
+    static readonly Vector3 MirrorY = new Vector3(1, -1, 1);
+
+    // Forged greatsword in the right hand: pommel, leather-wrapped grip, swept cross-guard,
+    // bevelled steel blade with a glowing inlay down each flat. The blade points along the hand's +Z.
+    // `fittings` colours guard + pommel, `inlay` is the glowing fuller.
+    public static Transform GreatSword(Rig rig, Material fittings, Material inlay, float length = 1.5f)
     {
         var w = Pivot("Sword", rig.handR, Vector3.zero);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, -0.05f), new Vector3(0.08f, 0.08f, 0.3f), grip);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, 0.12f), new Vector3(0.5f, 0.08f, 0.08f), grip);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, 0.16f + length * 0.5f), new Vector3(0.16f, 0.04f, length), blade, default, true);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, 0.16f + length), new Vector3(0.11f, 0.04f, 0.11f), blade, new Vector3(0, 45, 0), true);
+        float L = length + 0.08f, W = 0.13f, T = 0.034f;
+        string k = "gs" + length.ToString("F2");
+        WeaponMesh.Add(rig, w, WeaponMesh.Pommel("pommel", 0.058f, 0.1f), fittings, new Vector3(0, 0, -0.44f));
+        WeaponMesh.Add(rig, w, WeaponMesh.Grip("grip36", 0.36f, 0.031f, 9), Wrap, new Vector3(0, 0, -0.35f));
+        WeaponMesh.Add(rig, w, WeaponMesh.Rod("collar", 0.04f, 0.042f, 0.036f), fittings, new Vector3(0, 0, 0.0f));
+        WeaponMesh.Add(rig, w, WeaponMesh.Guard("guard50", 0.52f, 0.055f, 0.075f, 0.06f), fittings, new Vector3(0, 0, 0.07f), Sideways);
+        WeaponMesh.Add(rig, w, WeaponMesh.Blade(k, L, W, T, 0f, 0.28f), Steel, new Vector3(0, 0, 0.09f));
+        var f = WeaponMesh.Fuller(k + "f", L, W, T, 0.024f, 0.005f, 0f, 0.28f);
+        WeaponMesh.Add(rig, w, f, inlay, new Vector3(0, 0, 0.09f), default, true);
+        WeaponMesh.Add(rig, w, f, inlay, new Vector3(0, 0, 0.09f), default, true).localScale = MirrorY;
         return w;
     }
 
     public static Transform Club(Rig rig, Material mat, float length = 1.0f, float headSize = 0.28f)
     {
         var w = Pivot("Club", rig.handR, Vector3.zero);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, length * 0.45f), new Vector3(0.09f, 0.09f, length), mat);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, length), new Vector3(headSize, headSize, headSize * 1.4f), mat, new Vector3(0, 0, 45));
+        WeaponMesh.Add(rig, w, WeaponMesh.Rod("club" + length, length, 0.05f, 0.075f, 7), mat, new Vector3(0, 0, -0.1f));
+        WeaponMesh.Add(rig, w, WeaponMesh.Block("clubHead" + headSize, headSize * 1.4f, headSize, headSize, headSize * 0.3f, 0.75f), mat, new Vector3(0, 0, length * 0.95f));
         return w;
     }
 
-    // Short curved blade for one hand. Returns the blade tip pivot (for trails).
+    // Curved one-handed sabre ("fang"). Returns the blade tip pivot (for trails).
     public static Transform Fang(Rig rig, Transform hand, Material grip, Material blade, string name, out Transform tip)
     {
         var w = Pivot(name, hand, Vector3.zero);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, -0.02f), new Vector3(0.07f, 0.07f, 0.22f), grip);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, 0.1f), new Vector3(0.26f, 0.06f, 0.06f), grip);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, 0.42f), new Vector3(0.11f, 0.035f, 0.62f), blade, new Vector3(0, 6, 0), true);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0.04f, 0, 0.76f), new Vector3(0.08f, 0.035f, 0.18f), blade, new Vector3(0, 30, 0), true);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(-0.07f, 0, 0.18f), new Vector3(0.05f, 0.04f, 0.16f), blade, new Vector3(0, -35, 0), true); // back hook
-        tip = Pivot("Tip", w, new Vector3(0.05f, 0, 0.85f));
+        float L = 0.82f, W = 0.085f, T = 0.022f, C = 0.09f;
+        WeaponMesh.Add(rig, w, WeaponMesh.Pommel("fpommel", 0.036f, 0.06f), grip, new Vector3(0, 0, -0.2f));
+        WeaponMesh.Add(rig, w, WeaponMesh.Grip("grip16", 0.16f, 0.024f, 5), Wrap, new Vector3(0, 0, -0.15f));
+        WeaponMesh.Add(rig, w, WeaponMesh.Guard("fguard", 0.2f, 0.035f, 0.05f, 0.025f), grip, new Vector3(0, 0, 0.025f), Sideways);
+        WeaponMesh.Add(rig, w, WeaponMesh.Blade("fang", L, W, T, C, 0.2f), Steel, new Vector3(0, 0, 0.04f));
+        var f = WeaponMesh.Fuller("fangf", L, W, T, 0.014f, 0.004f, C, 0.2f, 0.04f, 0.62f);
+        WeaponMesh.Add(rig, w, f, blade, new Vector3(0, 0, 0.04f), default, true);
+        WeaponMesh.Add(rig, w, f, blade, new Vector3(0, 0, 0.04f), default, true).localScale = MirrorY;
+        tip = Pivot("Tip", w, new Vector3(C * 0.9f, 0, 0.84f));
         return w;
     }
 
@@ -367,13 +384,19 @@ public static class CharacterBuilder
     public static Transform Maul(Rig rig, Material haft, Material head, Material glow, out Transform tip)
     {
         var w = Pivot("Maul", rig.handR, Vector3.zero);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, 0.55f), new Vector3(0.1f, 0.1f, 1.7f), haft);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, -0.3f), new Vector3(0.16f, 0.16f, 0.14f), head);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, 1.45f), new Vector3(0.75f, 0.42f, 0.42f), head);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, 1.45f), new Vector3(0.8f, 0.2f, 0.2f), glow, default, true);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0.45f, 0, 1.45f), new Vector3(0.12f, 0.5f, 0.5f), head);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(-0.45f, 0, 1.45f), new Vector3(0.12f, 0.5f, 0.5f), head);
-        Part(rig, PrimitiveType.Cube, w, new Vector3(0, 0, 1.75f), new Vector3(0.18f, 0.18f, 0.25f), glow, new Vector3(0, 0, 45), true);
+        WeaponMesh.Add(rig, w, WeaponMesh.Pommel("mpommel", 0.07f, 0.12f), head, new Vector3(0, 0, -0.42f));
+        WeaponMesh.Add(rig, w, WeaponMesh.Grip("grip60", 0.6f, 0.04f, 12), Wrap, new Vector3(0, 0, -0.32f));
+        WeaponMesh.Add(rig, w, WeaponMesh.Rod("haft", 1.25f, 0.045f, 0.05f, 8), haft, new Vector3(0, 0, 0.26f));
+        // bands where the head is socketed
+        WeaponMesh.Add(rig, w, WeaponMesh.Rod("mband", 0.06f, 0.062f, 0.062f, 8), head, new Vector3(0, 0, 1.08f));
+        WeaponMesh.Add(rig, w, WeaponMesh.Rod("mband", 0.06f, 0.062f, 0.062f, 8), head, new Vector3(0, 0, 0.26f));
+        // head: chamfered block across the haft with stepped striking faces
+        WeaponMesh.Add(rig, w, WeaponMesh.Block("mhead", 0.72f, 0.36f, 0.34f, 0.07f, 0.82f), head, new Vector3(0, 0, 1.45f), Sideways);
+        WeaponMesh.Add(rig, w, WeaponMesh.Block("mface", 0.84f, 0.26f, 0.24f, 0.05f, 0.9f), DarkSteel, new Vector3(0, 0, 1.45f), Sideways);
+        // glowing storm seam round the middle of the head
+        WeaponMesh.Add(rig, w, WeaponMesh.Block("mseam", 0.08f, 0.375f, 0.355f, 0.07f, 1f), glow, new Vector3(0, 0, 1.45f), Sideways, true);
+        // top spike
+        WeaponMesh.Add(rig, w, WeaponMesh.Rod("mspike", 0.2f, 0.06f, 0.005f, 6), DarkSteel, new Vector3(0, 0, 1.6f));
         tip = Pivot("Tip", w, new Vector3(0, 0, 1.75f));
         return w;
     }

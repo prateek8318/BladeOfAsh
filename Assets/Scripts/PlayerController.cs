@@ -148,7 +148,7 @@ public class PlayerController : MonoBehaviour
         AddTrail(WeaponKind.Emberfangs, CharacterBuilder.Trail(fTipR, fangR, WeaponDef.All[1].trailColor, 0.3f));
         AddTrail(WeaponKind.Emberfangs, CharacterBuilder.Trail(fTipL, fangL, WeaponDef.All[1].trailColor, 0.3f));
 
-        maulGO = CharacterBuilder.Maul(rig, A.iron, A.maulHead, A.lightning, out var mTip);
+        maulGO = CharacterBuilder.Maul(rig, A.darkSteel, A.maulHead, A.lightning, out var mTip);
         AddTrail(WeaponKind.Thunderjaw, CharacterBuilder.Trail(mTip, maulGO, WeaponDef.All[2].trailColor, 0.7f));
 
         spearVisual = BuildSpearMesh(rig.handL, A.heroArmor, A.spear);
@@ -192,9 +192,14 @@ public class PlayerController : MonoBehaviour
     public static Transform BuildSpearMesh(Transform parent, Material shaft, Material tip)
     {
         var s = CharacterBuilder.Pivot("Spear", parent, Vector3.zero);
-        CharacterBuilder.Part(null, PrimitiveType.Cylinder, s, new Vector3(0, 0, 0.3f), new Vector3(0.06f, 0.9f, 0.06f), shaft, new Vector3(90, 0, 0));
-        CharacterBuilder.Part(null, PrimitiveType.Cube, s, new Vector3(0, 0, 1.3f), new Vector3(0.12f, 0.03f, 0.35f), tip, new Vector3(0, 0, 0));
-        CharacterBuilder.Part(null, PrimitiveType.Cube, s, new Vector3(0, 0, 1.12f), new Vector3(0.24f, 0.04f, 0.06f), tip);
+        // ash-wood shaft, steel socket and a leaf-shaped head with a glowing gale inlay
+        WeaponMesh.Add(null, s, WeaponMesh.Rod("jshaft", 1.6f, 0.026f, 0.022f, 8), GameAssets.I.darkSteel, new Vector3(0, 0, -0.55f));
+        WeaponMesh.Add(null, s, WeaponMesh.Grip("jgrip", 0.24f, 0.028f, 6), GameAssets.I.leather, new Vector3(0, 0, -0.1f));
+        WeaponMesh.Add(null, s, WeaponMesh.Rod("jsocket", 0.14f, 0.03f, 0.022f, 8), GameAssets.I.steel, new Vector3(0, 0, 1.02f));
+        WeaponMesh.Add(null, s, WeaponMesh.Blade("jhead", 0.42f, 0.085f, 0.022f, 0f, 0.3f, 10), GameAssets.I.steel, new Vector3(0, 0, 1.14f));
+        var f = WeaponMesh.Fuller("jheadf", 0.42f, 0.085f, 0.022f, 0.016f, 0.004f, 0f, 0.3f, 0.05f, 0.75f);
+        WeaponMesh.Add(null, s, f, tip, new Vector3(0, 0, 1.14f));
+        WeaponMesh.Add(null, s, f, tip, new Vector3(0, 0, 1.14f)).localScale = new Vector3(1, -1, 1);
         return s;
     }
 

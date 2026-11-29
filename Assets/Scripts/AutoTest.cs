@@ -18,11 +18,14 @@ public class AutoTest : MonoBehaviour
     int shot;
     float duration = 45f;
     float nextShot = 4f;
+    int frames; float lastShotT;
+    bool closeup; // -closeup: park the player and frame the hero + weapon up close, cycling weapons
 
     void Start()
     {
         var args = Environment.GetCommandLineArgs();
         for (int i = 0; i < args.Length - 1; i++) { if (args[i] == "-shotdir") shotDir = args[i + 1]; if (args[i] == "-testseconds") float.TryParse(args[i + 1], out duration); }
+        foreach (var a in args) if (a == "-closeup") closeup = true;
         if (string.IsNullOrEmpty(shotDir)) shotDir = Application.persistentDataPath;
         Directory.CreateDirectory(shotDir);
         Debug.Log("[AutoTest] running, screenshots -> " + shotDir);
@@ -31,9 +34,18 @@ public class AutoTest : MonoBehaviour
     void Update()
     {
         t += Time.unscaledDeltaTime;
+        frames++;
         var p = PlayerController.I;
         var cam = FindAnyObjectByType<ThirdPersonCamera>();
-        if (p != null && cam != null && !p.health.IsDead && GameManager.I != null && GameManager.I.InputEnabled)
+        if (closeup && p != null && GameManager.I != null && GameManager.I.InputEnabled)
+        {
+            var f = p.transform.forward; var r = p.transform.right;
+            ThirdPersonCamera.cineActive = true;
+            ThirdPersonCamera.cineFov = 40f;
+            ThirdPersonCamera.cinePos = p.transform.position + f * 2.3f + r * 1.3f + Vector3.up * 1.6f;
+            ThirdPersonCamera.cineLook = p.transform.position + Vector3.up * 1.15f + r * 0.2f;
+        }
+        else if (p != null && cam != null && !p.health.IsDead && GameManager.I != null && GameManager.I.InputEnabled)
         {
             Enemy nearest = null; float best = float.MaxValue;
             foreach (var e in Enemy.All)
@@ -70,8 +82,10 @@ public class AutoTest : MonoBehaviour
         {
             var path = Path.Combine(shotDir, $"shot_{shot}.png");
             ScreenCapture.CaptureScreenshot(path);
-            Debug.Log($"[AutoTest] screenshot {path}  enemies={Enemy.All.Count} hp={(p != null ? p.health.current : -1)} combo={(p != null ? p.Combo : 0)} weapon={(p != null ? p.Weapon.ToString() : "-")} fps={1f / Mathf.Max(0.0001f, Time.smoothDeltaTime):F0} game={Time.time:F1} real={t:F1}");
+            Debug.Log($"[AutoTest] screenshot {path}  enemies={Enemy.All.Count} hp={(p != null ? p.health.current : -1)} combo={(p != null ? p.Combo : 0)} weapon={(p != null ? p.Weapon.ToString() : "-")} fps={1f / Mathf.Max(0.0001f, Time.smoothDeltaTime):F0} avgfps={frames / Mathf.Max(0.001f, t - lastShotT):F1} game={Time.time:F1} real={t:F1}");
             shot++;
+            frames = 0; lastShotT = t;
+            if (closeup && p != null) p.AutoAction(4); // next weapon for the next shot
             nextShot += duration > 60f ? 12f : 6f;
         }
         if (t > duration)

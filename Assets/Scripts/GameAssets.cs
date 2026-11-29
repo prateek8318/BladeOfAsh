@@ -38,7 +38,8 @@ public class GameAssets : MonoBehaviour
     public RuntimeAnimatorController[] enemyControllers = new RuntimeAnimatorController[7];
 
     [Header("Weapons")]
-    public Material blade;
+    public Material blade;      // glowing fuller inlay
+    public Material steel, darkSteel;
     public Material spear;
     public Material fang;
     public Material maulHead;
@@ -77,7 +78,9 @@ public class GameAssets : MonoBehaviour
     public Material snow, ice, frostStone, crystal, pineLeaf, bark;
     public Material obsidian, stormStone, stormRune, cloud;
     public Material sky;
-    public Material mist, shaft; // soft particle haze + additive light shafts
+    public Material[] worldMats;   // materials whose meshes get world-scaled UVs (WorldUV)
+    public float[] worldTiling;    // metres per texture tile, parallel to worldMats
+    public Material mist, shaft, ember; // soft particle haze + additive light shafts
 
     void Awake() { I = this; }
 }

@@ -22,6 +22,8 @@ public static partial class MapBuilder
         }
         Polish(map);
         BuildJourney(map);
+        WorldUV.ApplyAll(root);
+        CrystalPass(root);
         // Invisible boundary so nobody leaves the arena.
         for (int i = 0; i < 24; i++)
         {
@@ -39,8 +41,8 @@ public static partial class MapBuilder
     static void Atmosphere(Color sky, Color equator, Color ground, Color fog, float fogDensity, Color sunColor, float sunIntensity, Vector3 sunEuler)
     {
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = sky;
-        RenderSettings.ambientEquatorColor = equator;
+        RenderSettings.ambientSkyColor = sky * 1.45f;
+        RenderSettings.ambientEquatorColor = equator * 1.35f;
         RenderSettings.ambientGroundColor = ground;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
@@ -198,6 +200,34 @@ public static partial class MapBuilder
         }
     }
 
+    // Swap every crystal-material cube for a faceted hexagonal crystal (same bounds, so colliders still fit).
+    static Mesh crystalMesh;
+    static void CrystalPass(Transform r)
+    {
+        var mat = GameAssets.I.crystal;
+        if (mat == null) return;
+        if (crystalMesh == null)
+        {
+            var rings = new System.Collections.Generic.List<WeaponMesh.Ring>
+            {
+                new WeaponMesh.Ring(-0.5f, WeaponMesh.Circle(0.42f, 6)),
+                new WeaponMesh.Ring(0.18f, WeaponMesh.Circle(0.5f, 6)),
+                new WeaponMesh.Ring(0.5f, WeaponMesh.Circle(0.02f, 6)),
+            };
+            var m = Object.Instantiate(WeaponMesh.Loft("crystalZ", rings, false));
+            var v = m.vertices; var n = m.normals;
+            for (int i = 0; i < v.Length; i++) { v[i] = new Vector3(v[i].x, v[i].z, -v[i].y); n[i] = new Vector3(n[i].x, n[i].z, -n[i].y); } // +Z -> +Y
+            m.vertices = v; m.normals = n; m.RecalculateBounds(); m.RecalculateTangents();
+            crystalMesh = m;
+        }
+        foreach (var mr in r.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if (mr.sharedMaterial != mat) continue;
+            var mf = mr.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null && mf.sharedMesh.name.StartsWith("Cube")) mf.sharedMesh = crystalMesh;
+        }
+    }
+
     static Transform Deco(PrimitiveType type, Transform parent, Vector3 pos, Vector3 scale, Material mat, Vector3 euler = default)
     {
         var g = GameObject.CreatePrimitive(type);
@@ -245,8 +275,43 @@ public static partial class MapBuilder
         ground.GetComponent<Renderer>().enabled = visible;
     }
 
+    // Particle flame (soft additive sprites rising, cooling from yellow to deep red).
+    public static ParticleSystem Flame(Vector3 pos, float size, Color tint, Transform parent = null)
+    {
+        var go = new GameObject("Flame");
+        go.transform.SetParent(parent != null ? parent : root, false);
+        go.transform.position = pos;
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.loop = true; main.prewarm = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f * size, 1.4f * size);
+        main.startSize = new ParticleSystem.MinMaxCurve(size * 0.55f, size * 1.05f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.gravityModifier = -0.12f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 160;
+        var em = ps.emission; em.rateOverTime = 55f;
+        var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 10f; sh.radius = size * 0.32f; sh.rotation = new Vector3(-90f, 0f, 0f);
+        var col = ps.colorOverLifetime; col.enabled = true;
+        var g = new Gradient();
+        g.SetKeys(
+            new[] { new GradientColorKey(Color.Lerp(Color.white, tint, 0.35f), 0f), new GradientColorKey(tint, 0.25f), new GradientColorKey(tint * 0.55f, 0.7f), new GradientColorKey(tint * 0.18f, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.9f, 0.12f), new GradientAlphaKey(0.45f, 0.6f), new GradientAlphaKey(0f, 1f) });
+        col.color = g;
+        var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.25f));
+        var rot = ps.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-1.5f, 1.5f);
+        var noise = ps.noise; noise.enabled = true; noise.strength = 0.35f * size; noise.frequency = 1.6f; noise.scrollSpeed = 1.2f; noise.quality = ParticleSystemNoiseQuality.Low;
+        var r = go.GetComponent<ParticleSystemRenderer>();
+        r.sharedMaterial = GameAssets.I.ember != null ? GameAssets.I.ember : GameAssets.I.trail;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        ps.Play();
+        return ps;
+    }
+
     // Snow / embers / rain as a simple particle system parented to the world.
-    static void Weather(Color color, float rate, float size, Vector3 velocity, bool stretch, float lifetime = 6f)
+    static void Weather(Color color, float rate, float size, Vector3 velocity, bool stretch, float lifetime = 6f, Material mat = null)
     {
         var go = new GameObject("Weather");
         go.transform.SetParent(root, false);
@@ -270,7 +335,7 @@ public static partial class MapBuilder
         vel.y = new ParticleSystem.MinMaxCurve(velocity.y * 1.2f, velocity.y * 0.8f);
         vel.z = new ParticleSystem.MinMaxCurve(velocity.z - 0.6f, velocity.z + 0.6f);
         var r = go.GetComponent<ParticleSystemRenderer>();
-        r.sharedMaterial = GameAssets.I.trail;
+        r.sharedMaterial = mat != null ? mat : GameAssets.I.mist != null ? GameAssets.I.mist : GameAssets.I.trail; // soft round sprites, not squares
         go.AddComponent<FollowPlayer>();
         if (stretch) { r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.06f; r.lengthScale = 1f; }
         ps.Play();
@@ -293,14 +358,14 @@ public static partial class MapBuilder
         for (int i = 0; i < 48; i++)
         {
             float a = i / 48f * Mathf.PI * 2f;
-            var t = Deco(PrimitiveType.Cube, root, Polar(a, 21f, 0.02f), new Vector3(0.25f, 0.02f, 1.2f), A.rune);
+            var t = Deco(PrimitiveType.Cube, root, Polar(a, 21f, 0.02f), new Vector3(0.14f, 0.02f, 1.2f), A.rune);
             t.rotation = Quaternion.LookRotation(new Vector3(-Mathf.Sin(a), 0, Mathf.Cos(a)));
         }
         // radial cracks of fire
         for (int i = 0; i < 8; i++)
         {
             float a = i / 8f * Mathf.PI * 2f + 0.2f;
-            var t = Deco(PrimitiveType.Cube, root, Polar(a, 11f, 0.022f), new Vector3(0.18f, 0.02f, 6f), A.rune);
+            var t = Deco(PrimitiveType.Cube, root, Polar(a, 11f, 0.022f), new Vector3(0.09f, 0.02f, 6f), A.rune);
             t.rotation = Quaternion.LookRotation(Polar(a, 1f));
         }
 
@@ -337,8 +402,8 @@ public static partial class MapBuilder
             var pos = Polar(a, 19f);
             Solid(PrimitiveType.Cylinder, root, pos + Vector3.up * 0.7f, new Vector3(0.5f, 0.7f, 0.5f), A.iron);
             Deco(PrimitiveType.Cylinder, root, pos + Vector3.up * 1.5f, new Vector3(1.3f, 0.15f, 1.3f), A.iron);
-            Deco(PrimitiveType.Cube, root, pos + Vector3.up * 1.85f, new Vector3(0.6f, 0.6f, 0.6f), A.fire, new Vector3(45, 45, 0)).gameObject.AddComponent<Floater>().amp = 0.05f;
-            Deco(PrimitiveType.Cube, root, pos + Vector3.up * 2.15f, new Vector3(0.35f, 0.35f, 0.35f), A.fire, new Vector3(20, 10, 45)).gameObject.AddComponent<Floater>().spin = -40f;
+            Deco(PrimitiveType.Cylinder, root, pos + Vector3.up * 1.62f, new Vector3(1.05f, 0.04f, 1.05f), A.rune); // glowing coals
+            Flame(pos + Vector3.up * 1.62f, 0.75f, new Color(1f, 0.55f, 0.18f));
             PointLight(pos + Vector3.up * 2.6f, new Color(1f, 0.5f, 0.15f), 13f, 2.6f, true, 0.6f, i % 2 == 0);
         }
 
@@ -369,7 +434,7 @@ public static partial class MapBuilder
         for (int i = 0; i < 3; i++)
             Deco(PrimitiveType.Sphere, root, Polar(1.3f + i * 2.1f, 90f, R(2, 8)), new Vector3(30, 8, 30), A.fire);
 
-        Weather(new Color(1f, 0.5f, 0.15f, 0.9f), 60f, 0.12f, new Vector3(0.6f, 0.9f, 0.3f), false, 8f); // rising embers
+        Weather(new Color(1f, 0.45f, 0.12f, 1f), 70f, 0.16f, new Vector3(0.6f, 0.9f, 0.3f), false, 8f, GameAssets.I.ember); // rising embers
         var w0 = root.Find("Weather"); w0.position = new Vector3(0, -1f, 0);
     }
 
@@ -521,7 +586,8 @@ public static partial class MapBuilder
             Solid(PrimitiveType.Cylinder, root, pos + Vector3.up * 5.5f, new Vector3(0.45f, 5f, 0.45f), A.iron);
             for (int k = 0; k < 3; k++)
                 Deco(PrimitiveType.Cylinder, root, pos + Vector3.up * (3f + k * 2.5f), new Vector3(1.1f - k * 0.2f, 0.12f, 1.1f - k * 0.2f), A.stormRune);
-            var tip = Deco(PrimitiveType.Cube, root, pos + Vector3.up * 11f, new Vector3(0.6f, 0.6f, 0.6f), A.stormRune, new Vector3(45, 0, 45));
+            var tip = WeaponMesh.Add(null, root, WeaponMesh.Rod("arenaRodTip", 1.2f, 0.18f, 0.006f, 6), A.iron, pos + Vector3.up * 10.6f, new Vector3(-90, 0, 0), false, "RodTip");
+            Flame(pos + Vector3.up * 11.8f, 0.45f, new Color(0.62f, 0.5f, 1f));
             tip.gameObject.AddComponent<Floater>().spin = 90f;
             PointLight(pos + Vector3.up * 10.5f, new Color(0.6f, 0.5f, 1f), 14f, 2.4f, true, 0.9f, i % 2 == 0);
         }

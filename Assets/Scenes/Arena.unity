@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &809340992
+--- !u!1 &34072581
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,304 +127,11 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 809340995}
-  - component: {fileID: 809340994}
-  - component: {fileID: 809340993}
-  m_Layer: 0
-  m_Name: GameManager
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &809340993
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 809340992}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 93d4a4e3f23934ec9a971cbad058a07b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GameManager
-  arenaSpawnRadius: 17
---- !u!114 &809340994
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 809340992}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e4e1f8052fc5443108a1e7ca865c36cd, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GameAssets
-  heroSkin: {fileID: 2100000, guid: cff0f34ca7a6d4f1d889995fa17c92c4, type: 2}
-  heroArmor: {fileID: 2100000, guid: 07f78326918b54bea898b29ad1bb4914, type: 2}
-  heroCape: {fileID: 2100000, guid: fa36a119f0f6b45b3b6df56d6d939c8f, type: 2}
-  heroEmber: {fileID: 2100000, guid: 9f3eed9af635242869cde5f21afb68eb, type: 2}
-  ysraSkin: {fileID: 2100000, guid: 1990859b9bdb54f60aeb169b8c8ffa25, type: 2}
-  ysraArmor: {fileID: 2100000, guid: bd3bbbd4ea0f7403ab3acbfb8b1b5016, type: 2}
-  ysraCape: {fileID: 2100000, guid: 665205f34376e4d7f987716e10ff93e8, type: 2}
-  ysraGlow: {fileID: 2100000, guid: e568bd71fe34e454b93185b177203e5a, type: 2}
-  gorrunSkin: {fileID: 2100000, guid: 9c30ce09f765d4c9eb2159fb30e5e7e4, type: 2}
-  gorrunArmor: {fileID: 2100000, guid: 743b07abb91d94c33b4673bf618460a5, type: 2}
-  gorrunCape: {fileID: 2100000, guid: 92f78403cfac84035b79b3c2ea566278, type: 2}
-  gorrunGlow: {fileID: 2100000, guid: 47089d48c37db4bfd9b48e92f843e012, type: 2}
-  kaelHair: {fileID: 2100000, guid: dede1f4c39dba4b2486e90428a9a41d6, type: 2}
-  ysraHair: {fileID: 2100000, guid: 44781ea72bfa340a8a8ad5382c83e8b8, type: 2}
-  gorrunHair: {fileID: 2100000, guid: 06f5c862fb1f944359819dc54ba0db5f, type: 2}
-  leather: {fileID: 2100000, guid: 919d48b0cb350496f93b6f71fe4c4001, type: 2}
-  gold: {fileID: 2100000, guid: 0babbe5ffeacd4556b63d3ea118224db, type: 2}
-  heroModels:
-  - {fileID: 919132149155446097, guid: 3550a7e9ec4f14c7c816e31adaa9423c, type: 3}
-  - {fileID: 919132149155446097, guid: 8ba8620382c734d82b43d5da29727fde, type: 3}
-  - {fileID: 919132149155446097, guid: 2c3fb0d866d6d419195e76e866005b20, type: 3}
-  heroControllers:
-  - {fileID: 9100000, guid: bd7085f91a1764984be6eff61ee760da, type: 2}
-  - {fileID: 9100000, guid: ed963bb8ef45445dabc7225c4fc610ed, type: 2}
-  - {fileID: 9100000, guid: d21de129dc9a34a7dbbe9dc3554195d6, type: 2}
-  enemyModels:
-  - {fileID: 919132149155446097, guid: 97f820e2bfbae4171a494d4e437e128c, type: 3}
-  - {fileID: 919132149155446097, guid: 0f3f69e80893443e6ad8bd6299d23a76, type: 3}
-  - {fileID: 919132149155446097, guid: 093fb3612ca444cff8841affd3f35e59, type: 3}
-  - {fileID: 919132149155446097, guid: 23ef102955cb74e81929496fa61938fb, type: 3}
-  - {fileID: 919132149155446097, guid: b0bdb2d3fdfa74fe1bc2d957260e1398, type: 3}
-  - {fileID: 919132149155446097, guid: 87212bf45042646289d38d85e1407da8, type: 3}
-  - {fileID: 919132149155446097, guid: 24e142ca94d2a4f9dbad5c95ef0e670e, type: 3}
-  enemyControllers:
-  - {fileID: 9100000, guid: 8276bf6fb911348b4ae0c596a73b200f, type: 2}
-  - {fileID: 9100000, guid: ca3bf3ffdbba7481ea5ec8c88da2160b, type: 2}
-  - {fileID: 9100000, guid: 65dfdb674b385472eb0397dc899ecfe6, type: 2}
-  - {fileID: 9100000, guid: 36db4f1c3973c47ddabefb873571683a, type: 2}
-  - {fileID: 9100000, guid: 5441b537b65af4e92a45d17b70a623d4, type: 2}
-  - {fileID: 9100000, guid: 3c0b8a1d5dfd04da5a6e0c6af5ba9929, type: 2}
-  - {fileID: 9100000, guid: 0699c65679644414ca2c6927bfb0e71a, type: 2}
-  blade: {fileID: 2100000, guid: db0e167fa22fc495c9c63f7e875c9b7e, type: 2}
-  spear: {fileID: 2100000, guid: 495c8c571e0444fe7b11093138ac7cbd, type: 2}
-  fang: {fileID: 2100000, guid: b9c7f2a42fe3940c8809cfdc5837462f, type: 2}
-  maulHead: {fileID: 2100000, guid: e58e8cfd16c234552b2fe478bdb6cc38, type: 2}
-  lightning: {fileID: 2100000, guid: d621e98ef08f04af48b9084ddd774d15, type: 2}
-  trail: {fileID: 2100000, guid: 66076b02dc0804c4fb3760be815b5213, type: 2}
-  gruntSkin: {fileID: 2100000, guid: 69a40979ed7ee4f358b5599bdc4f87f1, type: 2}
-  gruntArmor: {fileID: 2100000, guid: 591642f387229438dab81ef6ac6f5357, type: 2}
-  bruteSkin: {fileID: 2100000, guid: 7d5cbc107fa7746c8942c5ebd9e84d72, type: 2}
-  bruteArmor: {fileID: 2100000, guid: 731816834961e4acd8f68e67763178c6, type: 2}
-  casterRobe: {fileID: 2100000, guid: cc4363cd97fbc4173b998e72b8de789a, type: 2}
-  casterGlow: {fileID: 2100000, guid: aea2c0ad2c74e4b029ea81081eb4d91d, type: 2}
-  stalkerSkin: {fileID: 2100000, guid: bc1afdb04527f4e2baa2b62c354ecd64, type: 2}
-  bossSkin: {fileID: 2100000, guid: cf6f31ef29d744720b3ea572c2e5211d, type: 2}
-  bossArmor: {fileID: 2100000, guid: c7f18fac451d443b8a8d43aa737da97b, type: 2}
-  bossGlow: {fileID: 2100000, guid: b87ec8485f2f44d22bf584a723fe2b2f, type: 2}
-  frostBossArmor: {fileID: 2100000, guid: 2bd105eac1c6e495198383d191aeed30, type: 2}
-  frostGlow: {fileID: 2100000, guid: 5cfe2fc8466524a779386b8f470da5ee, type: 2}
-  stormBossArmor: {fileID: 2100000, guid: a0a8c9c0abd7f446e979887f11be2abc, type: 2}
-  stormGlow: {fileID: 2100000, guid: 933357fa73d9e40569affb65e8735a60, type: 2}
-  enemyEye: {fileID: 2100000, guid: fffced404e63c4b91b69ce5296f8f911, type: 2}
-  bolt: {fileID: 2100000, guid: 3f26d5b5c51424638b171931e649ca5b, type: 2}
-  telegraph: {fileID: 2100000, guid: da6c3ee268266447c8e504dddcc44393, type: 2}
-  shard: {fileID: 2100000, guid: 089262767cef744d6bc8f93ae89769a3, type: 2}
-  iceShard: {fileID: 2100000, guid: 296a388a899d2429a879250a189a48e0, type: 2}
-  spawnRing: {fileID: 2100000, guid: 2827e0fa79d2549d78483d39ff3870c4, type: 2}
-  shockwave: {fileID: 2100000, guid: 3f842b6e08b4648e8bed14bed1668fc2, type: 2}
-  healOrb: {fileID: 2100000, guid: 68ffbaaa6b09c49079895908141585b2, type: 2}
-  rageAura: {fileID: 2100000, guid: aa45b7972a2514387863bf27c4e4c08c, type: 2}
-  stone: {fileID: 2100000, guid: 20d7ac6095ef64e2ebb297f635e0ad03, type: 2}
-  darkStone: {fileID: 2100000, guid: 301825056533548ed916d638afa130ad, type: 2}
-  arenaFloor: {fileID: 2100000, guid: c839a6f5f9e8841caab18551d301d8bd, type: 2}
-  ashGround: {fileID: 2100000, guid: 43665cb6e4adc42deaa7fa5e63d837dd, type: 2}
-  rune: {fileID: 2100000, guid: eeeca214891a94c9c9a04c6199a678bb, type: 2}
-  fire: {fileID: 2100000, guid: e2e568bb4209140c3b1dea9da37ff690, type: 2}
-  iron: {fileID: 2100000, guid: 79a674c2d72d448fe837761c7c510871, type: 2}
-  snow: {fileID: 2100000, guid: 1490aa9f1b04241f9a762267668ea1b9, type: 2}
-  ice: {fileID: 2100000, guid: 96187306e0a934ae18c13a351baba346, type: 2}
-  frostStone: {fileID: 2100000, guid: a4dcb7c2b06ad4558aa3594cfa5a22c0, type: 2}
-  crystal: {fileID: 2100000, guid: b324244cb5e1b4391ba2d5d0935ce2d2, type: 2}
-  pineLeaf: {fileID: 2100000, guid: 67f67ceabb5dc4d57b680468980bb77d, type: 2}
-  bark: {fileID: 2100000, guid: 2b95b3a891fce4b4abfae7a3f1bcac09, type: 2}
-  obsidian: {fileID: 2100000, guid: d519afaece7bd495eb45e13bcc28f8c6, type: 2}
-  stormStone: {fileID: 2100000, guid: 9d7301e218f304d8c8fdaa1e6107856c, type: 2}
-  stormRune: {fileID: 2100000, guid: d4b3f5d3536d2431b8c128342f43c980, type: 2}
-  cloud: {fileID: 2100000, guid: 275138b15891f40e69eda5bb42fbc1b9, type: 2}
-  sky: {fileID: 2100000, guid: ec4814433c8e04def92ae255b3499a13, type: 2}
-  mist: {fileID: 2100000, guid: 94fe93951f8e141eb8043fe3963daf25, type: 2}
-  shaft: {fileID: 2100000, guid: 8a22be2ef20b44a54b477f24467eebf0, type: 2}
---- !u!4 &809340995
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 809340992}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1458229178
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1458229180}
-  - component: {fileID: 1458229179}
-  m_Layer: 0
-  m_Name: PostFX Volume
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1458229179
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1458229178}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b9a305e18de0c04dbd257a21cd47087, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Postprocessing.Runtime::UnityEngine.Rendering.PostProcessing.PostProcessVolume
-  sharedProfile: {fileID: 11400000, guid: e8c37ee9e245d4a13a013054f396e090, type: 2}
-  isGlobal: 1
-  blendDistance: 0
-  weight: 1
-  priority: 1
---- !u!4 &1458229180
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1458229178}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1927479962
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1927479963}
-  - component: {fileID: 1927479966}
-  - component: {fileID: 1927479965}
-  - component: {fileID: 1927479964}
-  m_Layer: 0
-  m_Name: Player
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1927479963
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1927479962}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.05, z: -4}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1927479964
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1927479962}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8467a336b1bb240fc84e3b60480fe1a8, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerController
-  runSpeed: 6.5
-  sprintSpeed: 10
-  gravity: -28
-  dodgeSpeed: 15
-  dodgeDuration: 0.42
-  maxRage: 100
-  rage: 0
-  rageDuration: 12
---- !u!114 &1927479965
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1927479962}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c93019c539bc84710ba4b38a4087771a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Health
-  maxHealth: 100
-  current: 0
-  isPlayer: 0
-  invulnerable: 0
-  damageTakenMultiplier: 1
---- !u!143 &1927479966
-CharacterController:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1927479962}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Height: 2.1
-  m_Radius: 0.45
-  m_SlopeLimit: 45
-  m_StepOffset: 0.4
-  m_SkinWidth: 0.08
-  m_MinMoveDistance: 0.001
-  m_Center: {x: 0, y: 1.05, z: 0}
---- !u!1 &2118811509
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2118811514}
-  - component: {fileID: 2118811513}
-  - component: {fileID: 2118811512}
-  - component: {fileID: 2118811511}
-  - component: {fileID: 2118811510}
+  - component: {fileID: 34072586}
+  - component: {fileID: 34072585}
+  - component: {fileID: 34072584}
+  - component: {fileID: 34072583}
+  - component: {fileID: 34072582}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -432,19 +139,19 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &2118811510
+--- !u!114 &34072582
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2118811509}
+  m_GameObject: {fileID: 34072581}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5bcdee49eba15407dad1531d43c7824a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ThirdPersonCamera
-  target: {fileID: 1927479963}
+  target: {fileID: 2105573075}
   distance: 5.2
   height: 2.15
   shoulder: 0.8
@@ -453,19 +160,19 @@ MonoBehaviour:
   maxPitch: 60
   yaw: 0
   pitch: 15
---- !u!114 &2118811511
+--- !u!114 &34072583
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2118811509}
+  m_GameObject: {fileID: 34072581}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 948f4100a11a5c24981795d21301da5c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Postprocessing.Runtime::UnityEngine.Rendering.PostProcessing.PostProcessLayer
-  volumeTrigger: {fileID: 2118811514}
+  volumeTrigger: {fileID: 34072586}
   volumeLayer:
     serializedVersion: 2
     m_Bits: 4294967295
@@ -513,21 +220,21 @@ MonoBehaviour:
   m_BeforeTransparentBundles: []
   m_BeforeStackBundles: []
   m_AfterStackBundles: []
---- !u!81 &2118811512
+--- !u!81 &34072584
 AudioListener:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2118811509}
+  m_GameObject: {fileID: 34072581}
   m_Enabled: 1
---- !u!20 &2118811513
+--- !u!20 &34072585
 Camera:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2118811509}
+  m_GameObject: {fileID: 34072581}
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 2
@@ -572,13 +279,13 @@ Camera:
   m_OcclusionCulling: 1
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
---- !u!4 &2118811514
+--- !u!4 &34072586
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2118811509}
+  m_GameObject: {fileID: 34072581}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 3, z: -11}
@@ -587,11 +294,331 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &503234189
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 503234192}
+  - component: {fileID: 503234191}
+  - component: {fileID: 503234190}
+  m_Layer: 0
+  m_Name: GameManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &503234190
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 503234189}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 93d4a4e3f23934ec9a971cbad058a07b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GameManager
+  arenaSpawnRadius: 17
+--- !u!114 &503234191
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 503234189}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4e1f8052fc5443108a1e7ca865c36cd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GameAssets
+  heroSkin: {fileID: 2100000, guid: cff0f34ca7a6d4f1d889995fa17c92c4, type: 2}
+  heroArmor: {fileID: 2100000, guid: 07f78326918b54bea898b29ad1bb4914, type: 2}
+  heroCape: {fileID: 2100000, guid: fa36a119f0f6b45b3b6df56d6d939c8f, type: 2}
+  heroEmber: {fileID: 2100000, guid: 9f3eed9af635242869cde5f21afb68eb, type: 2}
+  ysraSkin: {fileID: 2100000, guid: 1990859b9bdb54f60aeb169b8c8ffa25, type: 2}
+  ysraArmor: {fileID: 2100000, guid: bd3bbbd4ea0f7403ab3acbfb8b1b5016, type: 2}
+  ysraCape: {fileID: 2100000, guid: 665205f34376e4d7f987716e10ff93e8, type: 2}
+  ysraGlow: {fileID: 2100000, guid: e568bd71fe34e454b93185b177203e5a, type: 2}
+  gorrunSkin: {fileID: 2100000, guid: 9c30ce09f765d4c9eb2159fb30e5e7e4, type: 2}
+  gorrunArmor: {fileID: 2100000, guid: 743b07abb91d94c33b4673bf618460a5, type: 2}
+  gorrunCape: {fileID: 2100000, guid: 92f78403cfac84035b79b3c2ea566278, type: 2}
+  gorrunGlow: {fileID: 2100000, guid: 47089d48c37db4bfd9b48e92f843e012, type: 2}
+  kaelHair: {fileID: 2100000, guid: dede1f4c39dba4b2486e90428a9a41d6, type: 2}
+  ysraHair: {fileID: 2100000, guid: 44781ea72bfa340a8a8ad5382c83e8b8, type: 2}
+  gorrunHair: {fileID: 2100000, guid: 06f5c862fb1f944359819dc54ba0db5f, type: 2}
+  leather: {fileID: 2100000, guid: 919d48b0cb350496f93b6f71fe4c4001, type: 2}
+  gold: {fileID: 2100000, guid: 0babbe5ffeacd4556b63d3ea118224db, type: 2}
+  heroModels:
+  - {fileID: 919132149155446097, guid: 3550a7e9ec4f14c7c816e31adaa9423c, type: 3}
+  - {fileID: 919132149155446097, guid: 8ba8620382c734d82b43d5da29727fde, type: 3}
+  - {fileID: 919132149155446097, guid: 2c3fb0d866d6d419195e76e866005b20, type: 3}
+  heroControllers:
+  - {fileID: 9100000, guid: bd7085f91a1764984be6eff61ee760da, type: 2}
+  - {fileID: 9100000, guid: ed963bb8ef45445dabc7225c4fc610ed, type: 2}
+  - {fileID: 9100000, guid: d21de129dc9a34a7dbbe9dc3554195d6, type: 2}
+  enemyModels:
+  - {fileID: 919132149155446097, guid: 97f820e2bfbae4171a494d4e437e128c, type: 3}
+  - {fileID: 919132149155446097, guid: 0f3f69e80893443e6ad8bd6299d23a76, type: 3}
+  - {fileID: 919132149155446097, guid: 093fb3612ca444cff8841affd3f35e59, type: 3}
+  - {fileID: 919132149155446097, guid: 23ef102955cb74e81929496fa61938fb, type: 3}
+  - {fileID: 919132149155446097, guid: b0bdb2d3fdfa74fe1bc2d957260e1398, type: 3}
+  - {fileID: 919132149155446097, guid: 87212bf45042646289d38d85e1407da8, type: 3}
+  - {fileID: 919132149155446097, guid: 24e142ca94d2a4f9dbad5c95ef0e670e, type: 3}
+  enemyControllers:
+  - {fileID: 9100000, guid: 8276bf6fb911348b4ae0c596a73b200f, type: 2}
+  - {fileID: 9100000, guid: ca3bf3ffdbba7481ea5ec8c88da2160b, type: 2}
+  - {fileID: 9100000, guid: 65dfdb674b385472eb0397dc899ecfe6, type: 2}
+  - {fileID: 9100000, guid: 36db4f1c3973c47ddabefb873571683a, type: 2}
+  - {fileID: 9100000, guid: 5441b537b65af4e92a45d17b70a623d4, type: 2}
+  - {fileID: 9100000, guid: 3c0b8a1d5dfd04da5a6e0c6af5ba9929, type: 2}
+  - {fileID: 9100000, guid: 0699c65679644414ca2c6927bfb0e71a, type: 2}
+  blade: {fileID: 2100000, guid: db0e167fa22fc495c9c63f7e875c9b7e, type: 2}
+  steel: {fileID: 2100000, guid: b7ed577e11f1d41f584c6e35f1ba9667, type: 2}
+  darkSteel: {fileID: 2100000, guid: 65b5972bcfeaa4ab0a2288606efaf098, type: 2}
+  spear: {fileID: 2100000, guid: 495c8c571e0444fe7b11093138ac7cbd, type: 2}
+  fang: {fileID: 2100000, guid: b9c7f2a42fe3940c8809cfdc5837462f, type: 2}
+  maulHead: {fileID: 2100000, guid: e58e8cfd16c234552b2fe478bdb6cc38, type: 2}
+  lightning: {fileID: 2100000, guid: d621e98ef08f04af48b9084ddd774d15, type: 2}
+  trail: {fileID: 2100000, guid: 66076b02dc0804c4fb3760be815b5213, type: 2}
+  gruntSkin: {fileID: 2100000, guid: 69a40979ed7ee4f358b5599bdc4f87f1, type: 2}
+  gruntArmor: {fileID: 2100000, guid: 591642f387229438dab81ef6ac6f5357, type: 2}
+  bruteSkin: {fileID: 2100000, guid: 7d5cbc107fa7746c8942c5ebd9e84d72, type: 2}
+  bruteArmor: {fileID: 2100000, guid: 731816834961e4acd8f68e67763178c6, type: 2}
+  casterRobe: {fileID: 2100000, guid: cc4363cd97fbc4173b998e72b8de789a, type: 2}
+  casterGlow: {fileID: 2100000, guid: aea2c0ad2c74e4b029ea81081eb4d91d, type: 2}
+  stalkerSkin: {fileID: 2100000, guid: bc1afdb04527f4e2baa2b62c354ecd64, type: 2}
+  bossSkin: {fileID: 2100000, guid: cf6f31ef29d744720b3ea572c2e5211d, type: 2}
+  bossArmor: {fileID: 2100000, guid: c7f18fac451d443b8a8d43aa737da97b, type: 2}
+  bossGlow: {fileID: 2100000, guid: b87ec8485f2f44d22bf584a723fe2b2f, type: 2}
+  frostBossArmor: {fileID: 2100000, guid: 2bd105eac1c6e495198383d191aeed30, type: 2}
+  frostGlow: {fileID: 2100000, guid: 5cfe2fc8466524a779386b8f470da5ee, type: 2}
+  stormBossArmor: {fileID: 2100000, guid: a0a8c9c0abd7f446e979887f11be2abc, type: 2}
+  stormGlow: {fileID: 2100000, guid: 933357fa73d9e40569affb65e8735a60, type: 2}
+  enemyEye: {fileID: 2100000, guid: fffced404e63c4b91b69ce5296f8f911, type: 2}
+  bolt: {fileID: 2100000, guid: 3f26d5b5c51424638b171931e649ca5b, type: 2}
+  telegraph: {fileID: 2100000, guid: da6c3ee268266447c8e504dddcc44393, type: 2}
+  shard: {fileID: 2100000, guid: 089262767cef744d6bc8f93ae89769a3, type: 2}
+  iceShard: {fileID: 2100000, guid: 296a388a899d2429a879250a189a48e0, type: 2}
+  spawnRing: {fileID: 2100000, guid: 2827e0fa79d2549d78483d39ff3870c4, type: 2}
+  shockwave: {fileID: 2100000, guid: 3f842b6e08b4648e8bed14bed1668fc2, type: 2}
+  healOrb: {fileID: 2100000, guid: 68ffbaaa6b09c49079895908141585b2, type: 2}
+  rageAura: {fileID: 2100000, guid: aa45b7972a2514387863bf27c4e4c08c, type: 2}
+  stone: {fileID: 2100000, guid: 20d7ac6095ef64e2ebb297f635e0ad03, type: 2}
+  darkStone: {fileID: 2100000, guid: 301825056533548ed916d638afa130ad, type: 2}
+  arenaFloor: {fileID: 2100000, guid: c839a6f5f9e8841caab18551d301d8bd, type: 2}
+  ashGround: {fileID: 2100000, guid: 43665cb6e4adc42deaa7fa5e63d837dd, type: 2}
+  rune: {fileID: 2100000, guid: eeeca214891a94c9c9a04c6199a678bb, type: 2}
+  fire: {fileID: 2100000, guid: e2e568bb4209140c3b1dea9da37ff690, type: 2}
+  iron: {fileID: 2100000, guid: 79a674c2d72d448fe837761c7c510871, type: 2}
+  snow: {fileID: 2100000, guid: 1490aa9f1b04241f9a762267668ea1b9, type: 2}
+  ice: {fileID: 2100000, guid: 96187306e0a934ae18c13a351baba346, type: 2}
+  frostStone: {fileID: 2100000, guid: a4dcb7c2b06ad4558aa3594cfa5a22c0, type: 2}
+  crystal: {fileID: 2100000, guid: b324244cb5e1b4391ba2d5d0935ce2d2, type: 2}
+  pineLeaf: {fileID: 2100000, guid: 67f67ceabb5dc4d57b680468980bb77d, type: 2}
+  bark: {fileID: 2100000, guid: 2b95b3a891fce4b4abfae7a3f1bcac09, type: 2}
+  obsidian: {fileID: 2100000, guid: d519afaece7bd495eb45e13bcc28f8c6, type: 2}
+  stormStone: {fileID: 2100000, guid: 9d7301e218f304d8c8fdaa1e6107856c, type: 2}
+  stormRune: {fileID: 2100000, guid: d4b3f5d3536d2431b8c128342f43c980, type: 2}
+  cloud: {fileID: 2100000, guid: 275138b15891f40e69eda5bb42fbc1b9, type: 2}
+  sky: {fileID: 2100000, guid: ec4814433c8e04def92ae255b3499a13, type: 2}
+  worldMats:
+  - {fileID: 2100000, guid: 20d7ac6095ef64e2ebb297f635e0ad03, type: 2}
+  - {fileID: 2100000, guid: 301825056533548ed916d638afa130ad, type: 2}
+  - {fileID: 2100000, guid: c839a6f5f9e8841caab18551d301d8bd, type: 2}
+  - {fileID: 2100000, guid: 43665cb6e4adc42deaa7fa5e63d837dd, type: 2}
+  - {fileID: 2100000, guid: 79a674c2d72d448fe837761c7c510871, type: 2}
+  - {fileID: 2100000, guid: 1490aa9f1b04241f9a762267668ea1b9, type: 2}
+  - {fileID: 2100000, guid: 96187306e0a934ae18c13a351baba346, type: 2}
+  - {fileID: 2100000, guid: a4dcb7c2b06ad4558aa3594cfa5a22c0, type: 2}
+  - {fileID: 2100000, guid: 2b95b3a891fce4b4abfae7a3f1bcac09, type: 2}
+  - {fileID: 2100000, guid: d519afaece7bd495eb45e13bcc28f8c6, type: 2}
+  - {fileID: 2100000, guid: 9d7301e218f304d8c8fdaa1e6107856c, type: 2}
+  worldTiling:
+  - 4
+  - 4
+  - 4.5
+  - 3
+  - 1.2
+  - 5
+  - 6
+  - 4
+  - 1.2
+  - 5
+  - 4
+  mist: {fileID: 2100000, guid: 94fe93951f8e141eb8043fe3963daf25, type: 2}
+  shaft: {fileID: 2100000, guid: 8a22be2ef20b44a54b477f24467eebf0, type: 2}
+  ember: {fileID: 2100000, guid: cf944fa7f49164bb1b0eb02052ef071c, type: 2}
+--- !u!4 &503234192
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 503234189}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1852946564
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1852946566}
+  - component: {fileID: 1852946565}
+  m_Layer: 0
+  m_Name: PostFX Volume
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1852946565
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1852946564}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b9a305e18de0c04dbd257a21cd47087, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Postprocessing.Runtime::UnityEngine.Rendering.PostProcessing.PostProcessVolume
+  sharedProfile: {fileID: 11400000, guid: e8c37ee9e245d4a13a013054f396e090, type: 2}
+  isGlobal: 1
+  blendDistance: 0
+  weight: 1
+  priority: 1
+--- !u!4 &1852946566
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1852946564}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2105573074
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2105573075}
+  - component: {fileID: 2105573078}
+  - component: {fileID: 2105573077}
+  - component: {fileID: 2105573076}
+  m_Layer: 0
+  m_Name: Player
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2105573075
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2105573074}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.05, z: -4}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2105573076
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2105573074}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8467a336b1bb240fc84e3b60480fe1a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerController
+  runSpeed: 6.5
+  sprintSpeed: 10
+  gravity: -28
+  dodgeSpeed: 15
+  dodgeDuration: 0.42
+  maxRage: 100
+  rage: 0
+  rageDuration: 12
+--- !u!114 &2105573077
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2105573074}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c93019c539bc84710ba4b38a4087771a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Health
+  maxHealth: 100
+  current: 0
+  isPlayer: 0
+  invulnerable: 0
+  damageTakenMultiplier: 1
+--- !u!143 &2105573078
+CharacterController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2105573074}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Height: 2.1
+  m_Radius: 0.45
+  m_SlopeLimit: 45
+  m_StepOffset: 0.4
+  m_SkinWidth: 0.08
+  m_MinMoveDistance: 0.001
+  m_Center: {x: 0, y: 1.05, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 809340995}
-  - {fileID: 1927479963}
-  - {fileID: 2118811514}
-  - {fileID: 1458229180}
+  - {fileID: 503234192}
+  - {fileID: 2105573075}
+  - {fileID: 34072586}
+  - {fileID: 1852946566}

@@ -27,24 +27,27 @@ public static class SceneBuilder
         var a = gm.AddComponent<GameAssets>();
 
         // World
-        a.stone = Mat("Stone", new Color(0.32f, 0.29f, 0.27f), 0f, 0.15f);
-        a.darkStone = Mat("DarkStone", new Color(0.16f, 0.14f, 0.14f), 0f, 0.1f);
-        a.arenaFloor = Mat("ArenaFloor", new Color(0.36f, 0.3f, 0.26f), 0f, 0.25f);
-        a.ashGround = Mat("AshGround", new Color(0.12f, 0.1f, 0.1f), 0f, 0.05f);
-        a.rune = Mat("Rune", new Color(1f, 0.4f, 0.1f), 0f, 0.5f, new Color(2.2f, 0.7f, 0.1f));
-        a.fire = Mat("Fire", new Color(1f, 0.5f, 0.1f), 0f, 0.5f, new Color(4f, 1.5f, 0.2f));
-        a.iron = Mat("Iron", new Color(0.2f, 0.2f, 0.22f), 0.8f, 0.5f);
-        a.snow = Mat("Snow", new Color(0.72f, 0.77f, 0.84f), 0f, 0.15f);
-        a.ice = Mat("Ice", new Color(0.32f, 0.48f, 0.62f), 0.3f, 0.85f);
-        a.frostStone = Mat("FrostStone", new Color(0.42f, 0.47f, 0.55f), 0f, 0.3f);
-        a.crystal = Mat("Crystal", new Color(0.4f, 0.7f, 0.9f), 0.1f, 0.9f, new Color(0.2f, 0.6f, 1.0f));
+        a.stone = TriMat("Stone", new Color(0.62f, 0.56f, 0.5f), 0.32f, TextureForge.Kind.Rock, 4f, 1.1f);
+        a.darkStone = TriMat("DarkStone", new Color(0.44f, 0.39f, 0.35f), 0.3f, TextureForge.Kind.Ashlar, 4f, 1f);
+        a.arenaFloor = TriMat("ArenaFloor", new Color(0.66f, 0.56f, 0.48f), 0.38f, TextureForge.Kind.Flagstone, 4.5f, 1.1f);
+        a.ashGround = TriMat("AshGround", new Color(0.3f, 0.26f, 0.24f), 0.18f, TextureForge.Kind.Ground, 3f, 1f);
+        a.rune = Mat("Rune", new Color(0.25f, 0.08f, 0.03f), 0f, 0.4f, new Color(1.25f, 0.3f, 0.04f));
+        a.fire = Mat("Fire", new Color(1f, 0.5f, 0.1f), 0f, 0.5f, new Color(2.6f, 0.85f, 0.1f));
+        a.iron = TriMat("Iron", new Color(0.42f, 0.4f, 0.4f), 0.6f, TextureForge.Kind.Metal, 1.2f, 0.8f, 0.85f);
+        a.snow = TriMat("Snow", new Color(0.95f, 0.98f, 1.05f), 0.35f, TextureForge.Kind.Ground, 5f, 0.45f);
+        a.ice = TriMat("Ice", new Color(0.5f, 0.7f, 0.86f), 0.92f, TextureForge.Kind.Rock, 6f, 0.35f, 0.1f);
+        a.frostStone = TriMat("FrostStone", new Color(0.66f, 0.72f, 0.8f), 0.4f, TextureForge.Kind.Rock, 4f, 1.1f);
+        a.crystal = Mat("Crystal", new Color(0.22f, 0.42f, 0.58f), 0.25f, 0.96f, new Color(0.05f, 0.2f, 0.38f));
         a.pineLeaf = Mat("PineLeaf", new Color(0.1f, 0.2f, 0.16f), 0f, 0.1f);
-        a.bark = Mat("Bark", new Color(0.2f, 0.14f, 0.1f), 0f, 0.1f);
-        a.obsidian = Mat("Obsidian", new Color(0.08f, 0.07f, 0.1f), 0.3f, 0.6f);
-        a.stormStone = Mat("StormStone", new Color(0.2f, 0.19f, 0.25f), 0f, 0.3f);
-        a.stormRune = Mat("StormRune", new Color(0.35f, 0.28f, 0.7f), 0f, 0.5f, new Color(0.45f, 0.32f, 1.4f));
+        a.bark = TriMat("Bark", new Color(0.36f, 0.26f, 0.2f), 0.2f, TextureForge.Kind.Rock, 1.2f, 1.4f);
+        a.obsidian = TriMat("Obsidian", new Color(0.16f, 0.14f, 0.19f), 0.85f, TextureForge.Kind.Rock, 5f, 0.9f, 0.2f);
+        a.stormStone = TriMat("StormStone", new Color(0.46f, 0.44f, 0.54f), 0.4f, TextureForge.Kind.Ashlar, 4f, 1f);
+        a.stormRune = Mat("StormRune", new Color(0.2f, 0.16f, 0.4f), 0f, 0.5f, new Color(0.35f, 0.25f, 1.0f));
         a.cloud = Mat("Cloud", new Color(0.32f, 0.3f, 0.42f), 0f, 0f);
         a.sky = SkyMat();
+        a.worldMats = worldMats.Select(w => w.Item1).ToArray();
+        a.worldTiling = worldMats.Select(w => w.Item2).ToArray();
+        worldMats.Clear();
 
         // Heroes
         a.heroSkin = Mat("HeroSkin", new Color(0.62f, 0.45f, 0.36f), 0f, 0.35f);
@@ -67,11 +70,13 @@ public static class SceneBuilder
         a.gold = Mat("Gold", new Color(0.78f, 0.56f, 0.24f), 0.9f, 0.7f);
 
         // Weapons
-        a.blade = Mat("Blade", new Color(0.85f, 0.8f, 0.75f), 0.9f, 0.85f, new Color(0.9f, 0.3f, 0.05f));
+        a.blade = Mat("Blade", new Color(0.3f, 0.1f, 0.03f), 0f, 0.5f, new Color(1.6f, 0.42f, 0.05f)); // ember inlay in the fuller
+        a.steel = SteelMat("Steel", new Color(0.78f, 0.77f, 0.76f), 0.82f);
+        a.darkSteel = SteelMat("DarkSteel", new Color(0.32f, 0.3f, 0.3f), 0.62f);
         a.spear = Mat("Spear", new Color(0.6f, 0.85f, 1f), 0.6f, 0.8f, new Color(0.6f, 1.6f, 2.6f));
-        a.fang = Mat("Fang", new Color(0.9f, 0.4f, 0.25f), 0.8f, 0.85f, new Color(1.6f, 0.3f, 0.05f));
-        a.maulHead = Mat("MaulHead", new Color(0.22f, 0.24f, 0.3f), 0.85f, 0.6f);
-        a.lightning = Mat("Lightning", new Color(0.75f, 0.85f, 1f), 0f, 0.5f, new Color(3f, 4f, 6f));
+        a.fang = Mat("Fang", new Color(0.3f, 0.08f, 0.03f), 0f, 0.5f, new Color(1.5f, 0.3f, 0.04f));
+        a.maulHead = SteelMat("MaulHead", new Color(0.42f, 0.43f, 0.48f), 0.6f);
+        a.lightning = Mat("Lightning", new Color(0.75f, 0.85f, 1f), 0f, 0.5f, new Color(1.2f, 1.7f, 2.8f));
         a.trail = SpriteMat("Trail", Color.white);
 
         // Enemies
@@ -86,9 +91,9 @@ public static class SceneBuilder
         a.bossArmor = Mat("BossArmor", new Color(0.08f, 0.07f, 0.1f), 0.85f, 0.6f);
         a.bossGlow = Mat("BossGlow", new Color(0.7f, 0.25f, 1f), 0f, 0.6f, new Color(2.2f, 0.6f, 3.2f));
         a.frostBossArmor = Mat("FrostBossArmor", new Color(0.55f, 0.7f, 0.85f), 0.8f, 0.8f);
-        a.frostGlow = Mat("FrostGlow", new Color(0.5f, 0.85f, 1f), 0f, 0.6f, new Color(1f, 2.6f, 3.6f));
+        a.frostGlow = Mat("FrostGlow", new Color(0.2f, 0.35f, 0.45f), 0f, 0.6f, new Color(0.35f, 1.1f, 1.6f));
         a.stormBossArmor = Mat("StormBossArmor", new Color(0.12f, 0.12f, 0.18f), 0.85f, 0.6f);
-        a.stormGlow = Mat("StormGlow", new Color(0.7f, 0.6f, 1f), 0f, 0.6f, new Color(1.8f, 1.6f, 4f));
+        a.stormGlow = Mat("StormGlow", new Color(0.3f, 0.25f, 0.5f), 0f, 0.6f, new Color(0.7f, 0.6f, 1.6f));
         a.enemyEye = Mat("EnemyEye", new Color(1f, 0.1f, 0.05f), 0f, 0.5f, new Color(4f, 0.3f, 0.1f));
         a.bolt = Mat("Bolt", new Color(1f, 0.3f, 0.6f), 0f, 0.6f, new Color(3f, 0.6f, 1.8f));
         a.telegraph = SpriteMat("Telegraph", new Color(1f, 0.25f, 0.1f, 0.33f));
@@ -103,6 +108,7 @@ public static class SceneBuilder
 
         a.mist = SoftMat("Mist", "Legacy Shaders/Particles/Alpha Blended", false);
         a.shaft = SoftMat("LightShaft", "Legacy Shaders/Particles/Additive", true);
+        a.ember = SoftMat("Ember", "Legacy Shaders/Particles/Additive", false);
         SetupHeroModels(a);
         SetupEnemyModels(a);
         gm.AddComponent<GameManager>();
@@ -204,13 +210,13 @@ public static class SceneBuilder
         AssetDatabase.CreateAsset(profile, path);
 
         var bloom = Add<Bloom>(profile);
-        bloom.intensity.Override(3.2f); bloom.threshold.Override(1.05f); bloom.softKnee.Override(0.55f); bloom.diffusion.Override(8f);
+        bloom.intensity.Override(1.3f); bloom.threshold.Override(1.15f); bloom.softKnee.Override(0.55f); bloom.diffusion.Override(8f);
         var cg = Add<ColorGrading>(profile);
         cg.gradingMode.Override(GradingMode.HighDefinitionRange);
         cg.tonemapper.Override(Tonemapper.ACES);
         cg.postExposure.Override(0.45f);
         cg.contrast.Override(16f);
-        cg.saturation.Override(-6f);
+        cg.saturation.Override(-10f);
         cg.temperature.Override(6f);
         cg.gamma.Override(new Vector4(1f, 1f, 1f, -0.05f));
         var ao = Add<AmbientOcclusion>(profile);
@@ -442,6 +448,49 @@ public static class SceneBuilder
         foreach (var o in AssetDatabase.LoadAllAssetsAtPath(path))
             if (o is AnimationClip c && !c.name.StartsWith("__preview__")) return c;
         return null;
+    }
+
+    // Realm surface material: Standard shader with a generated albedo/normal set (see TextureForge).
+    // Meshes get world-scaled UVs baked at runtime by WorldUV, so `metresPerTile` is recorded in
+    // GameAssets.worldTiling rather than in the material. UV1 drives a low-contrast macro tint (detail map).
+    static readonly System.Collections.Generic.List<(Material, float)> worldMats = new System.Collections.Generic.List<(Material, float)>();
+
+    static Material TriMat(string name, Color c, float smooth, TextureForge.Kind kind, float metresPerTile, float bump, float metallic = 0f)
+    {
+        var (alb, nrm) = TextureForge.Get(kind);
+        var (macro, _) = TextureForge.Get(TextureForge.Kind.Macro);
+        var m = Mat(name, c, metallic, smooth);
+        m.shader = Shader.Find("Standard");
+        m.mainTexture = alb;
+        m.mainTextureScale = Vector2.one;
+        m.SetFloat("_SmoothnessTextureChannel", 1f);               // smoothness from albedo alpha
+        m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+        m.SetFloat("_GlossMapScale", smooth);
+        m.SetTexture("_BumpMap", nrm);
+        m.SetFloat("_BumpScale", bump);
+        m.EnableKeyword("_NORMALMAP");
+        m.SetTexture("_DetailAlbedoMap", macro);
+        m.SetFloat("_UVSec", 1f);
+        m.EnableKeyword("_DETAIL_MULX2");
+        EditorUtility.SetDirty(m);
+        worldMats.Add((m, metresPerTile));
+        return m;
+    }
+
+    // Brushed metal for weapon blades (UV-mapped weapon meshes run U along the blade).
+    static Material SteelMat(string name, Color c, float smooth)
+    {
+        var (alb, nrm) = TextureForge.Get(TextureForge.Kind.Brushed);
+        var m = Mat(name, c, 1f, smooth);
+        m.mainTexture = alb;
+        m.SetTexture("_MetallicGlossMap", alb); // alpha = smoothness mask
+        m.EnableKeyword("_METALLICGLOSSMAP");
+        m.SetFloat("_GlossMapScale", smooth);
+        m.SetTexture("_BumpMap", nrm);
+        m.SetFloat("_BumpScale", 0.6f);
+        m.EnableKeyword("_NORMALMAP");
+        EditorUtility.SetDirty(m);
+        return m;
     }
 
     // ---------------- helpers

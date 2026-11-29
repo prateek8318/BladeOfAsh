@@ -32,21 +32,69 @@ public static class FX
         Runner.slowScale = scale;
     }
 
+    // Hit / break debris. Glowing materials burst into streaking sparks; plain ones into dusty chips.
+    // One pooled world-space particle system per material, so bursts cost no GameObjects.
+    static readonly Dictionary<Material, ParticleSystem> burstPool = new Dictionary<Material, ParticleSystem>();
+
     public static void Shards(Vector3 pos, Material mat, int count, float force, float size = 0.12f)
     {
         if (mat == null) return;
-        for (int i = 0; i < count; i++)
+        bool glow = mat.IsKeywordEnabled("_EMISSION");
+        if (!burstPool.TryGetValue(mat, out var ps) || ps == null) burstPool[mat] = ps = MakeBurst(mat, glow);
+        Color c;
+        if (glow)
         {
-            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Object.DestroyImmediate(g.GetComponent<Collider>());
-            g.transform.position = pos + Random.insideUnitSphere * 0.3f;
-            g.transform.localScale = Vector3.one * size * Random.Range(0.6f, 1.4f);
-            g.transform.rotation = Random.rotation;
-            g.GetComponent<Renderer>().sharedMaterial = mat;
-            var s = g.AddComponent<Shard>();
-            var dir = Random.insideUnitSphere; dir.y = Mathf.Abs(dir.y) + 0.4f;
-            s.velocity = dir.normalized * force * Random.Range(0.5f, 1.2f);
+            var e = mat.GetColor("_EmissionColor");
+            float m = Mathf.Max(0.001f, Mathf.Max(e.r, Mathf.Max(e.g, e.b)));
+            c = new Color(e.r / m, Mathf.Min(1f, e.g / m * 1.15f), e.b / m, 1f);
         }
+        else c = mat.HasProperty("_Color") ? mat.color : Color.gray;
+
+        int n = glow ? Mathf.CeilToInt(count * 1.6f) : count;
+        var ep = new ParticleSystem.EmitParams();
+        for (int i = 0; i < n; i++)
+        {
+            var dir = Random.insideUnitSphere; dir.y = Mathf.Abs(dir.y) + 0.4f;
+            ep.position = pos + Random.insideUnitSphere * 0.25f;
+            ep.velocity = dir.normalized * force * Random.Range(0.6f, 1.5f) * (glow ? 1.3f : 0.8f);
+            ep.startSize = (glow ? size * 0.35f : size * 0.9f) * Random.Range(0.6f, 1.4f);
+            ep.startLifetime = glow ? Random.Range(0.25f, 0.6f) : Random.Range(0.5f, 1f);
+            ep.startColor = glow ? Color.Lerp(Color.white, c, Random.Range(0.4f, 1f)) : c * Random.Range(0.7f, 1.2f);
+            ep.rotation = Random.Range(0f, 360f);
+            ps.Emit(ep, 1);
+        }
+    }
+
+    static ParticleSystem MakeBurst(Material src, bool glow)
+    {
+        var go = new GameObject("Burst_" + src.name);
+        Object.DontDestroyOnLoad(go);
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.loop = true; main.playOnAwake = false; // looping so it keeps simulating Emit()ed particles forever
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.gravityModifier = glow ? 0.9f : 1.6f;
+        main.maxParticles = 600;
+        var em = ps.emission; em.enabled = false;
+        var sh = ps.shape; sh.enabled = false;
+        var col = ps.colorOverLifetime; col.enabled = true;
+        var g = new Gradient();
+        g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(glow ? new Color(1f, 0.55f, 0.3f) : Color.white, 1f) },
+                  new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(glow ? 0.8f : 0.7f, 0.5f), new GradientAlphaKey(0f, 1f) });
+        col.color = g;
+        var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, glow ? 0.3f : 0.6f));
+        var lv = ps.limitVelocityOverLifetime; lv.enabled = true; lv.dampen = glow ? 0.08f : 0.15f; lv.limit = 30f;
+        var coll = ps.collision; coll.enabled = true; coll.type = ParticleSystemCollisionType.Planes; coll.bounce = 0.3f; coll.dampen = 0.5f; coll.lifetimeLoss = 0.2f;
+        var floor = new GameObject("Floor").transform; floor.SetParent(go.transform, false); floor.position = new Vector3(0, 0.02f, 0);
+        coll.SetPlane(0, floor);
+        var r = go.GetComponent<ParticleSystemRenderer>();
+        var A = GameAssets.I;
+        r.sharedMaterial = glow ? (A.ember != null ? A.ember : A.trail) : (A.mist != null ? A.mist : A.trail);
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        if (glow) { r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.045f; r.lengthScale = 1.2f; }
+        ps.Play();
+        return ps;
     }
 
     public static void Ring(Vector3 pos, Material mat, float radius, float duration)
