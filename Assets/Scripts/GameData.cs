@@ -107,6 +107,34 @@ public class MapDef
                 W(EnemyType.Boss, EnemyType.Caster, EnemyType.Grunt, EnemyType.Grunt),
             }
         },
+        new MapDef
+        {
+            name = "EMBERHOLD", subtitle = "The burnt capital, where a traitor waits on the regent's balcony",
+            gruntName = "Ash Legionnaire", bruteName = "Censer Brute", enemyTint = new Color(0.85f, 0.8f, 0.78f), bossKind = 3,
+            waves = new[]
+            {
+                W(EnemyType.Grunt, EnemyType.Grunt, EnemyType.Brute, EnemyType.Grunt, EnemyType.Grunt, EnemyType.Stalker),
+                W(EnemyType.Caster, EnemyType.Grunt, EnemyType.Brute, EnemyType.Grunt, EnemyType.Caster, EnemyType.Grunt, EnemyType.Stalker),
+                W(EnemyType.Brute, EnemyType.Brute, EnemyType.Stalker, EnemyType.Grunt, EnemyType.Caster, EnemyType.Grunt, EnemyType.Grunt),
+                W(EnemyType.Brute, EnemyType.Caster, EnemyType.Caster, EnemyType.Stalker, EnemyType.Brute, EnemyType.Grunt, EnemyType.Grunt, EnemyType.Grunt),
+                W(EnemyType.Brute, EnemyType.Brute, EnemyType.Caster, EnemyType.Stalker, EnemyType.Stalker, EnemyType.Caster, EnemyType.Brute, EnemyType.Grunt, EnemyType.Grunt),
+                W(EnemyType.Boss, EnemyType.Brute, EnemyType.Grunt),
+            }
+        },
+        new MapDef
+        {
+            name = "THE UNDYING THRONE", subtitle = "Beneath the city, a god who was never meant to wake",
+            gruntName = "Ash-born", bruteName = "Godflame Colossus", enemyTint = new Color(1.15f, 1.0f, 0.78f), bossKind = 4,
+            waves = new[]
+            {
+                W(EnemyType.Grunt, EnemyType.Stalker, EnemyType.Grunt, EnemyType.Caster, EnemyType.Grunt, EnemyType.Stalker, EnemyType.Grunt),
+                W(EnemyType.Brute, EnemyType.Caster, EnemyType.Grunt, EnemyType.Stalker, EnemyType.Caster, EnemyType.Grunt, EnemyType.Brute),
+                W(EnemyType.Brute, EnemyType.Brute, EnemyType.Caster, EnemyType.Stalker, EnemyType.Stalker, EnemyType.Grunt, EnemyType.Grunt, EnemyType.Caster),
+                W(EnemyType.Brute, EnemyType.Brute, EnemyType.Brute, EnemyType.Caster, EnemyType.Caster, EnemyType.Stalker, EnemyType.Stalker, EnemyType.Grunt, EnemyType.Grunt, EnemyType.Grunt),
+                W(EnemyType.Brute, EnemyType.Caster, EnemyType.Stalker, EnemyType.Brute, EnemyType.Caster, EnemyType.Stalker, EnemyType.Brute, EnemyType.Grunt, EnemyType.Grunt),
+                W(EnemyType.Boss, EnemyType.Caster, EnemyType.Stalker),
+            }
+        },
     };
 
     static EnemyType[] W(params EnemyType[] e) => e;

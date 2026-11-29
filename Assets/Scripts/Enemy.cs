@@ -76,7 +76,7 @@ public class Enemy : MonoBehaviour
         if (health == null) health = gameObject.AddComponent<Health>();
         var A = GameAssets.I;
         var look = new CharacterBuilder.Look { eye = A.enemyEye };
-        boltMat = mapIndex == 1 ? A.frostGlow : mapIndex == 2 ? A.stormGlow : A.bolt;
+        boltMat = mapIndex == 1 ? A.frostGlow : mapIndex == 2 ? A.stormGlow : mapIndex == 3 ? A.fire : mapIndex == 4 ? A.gorrunGlow : A.bolt;
         boltChill = mapIndex == 1;
         strafeSign = Random.value < 0.5f ? -1f : 1f;
         elite = nextElite && t != EnemyType.Boss && t != EnemyType.Totem; nextElite = false;
@@ -121,6 +121,14 @@ public class Enemy : MonoBehaviour
                         health.SetMax(1250f); speed = 3.9f; damage = 32f; range = 3.8f; windup = 0.8f; cooldown = 1.5f;
                         look.armor = A.stormBossArmor; look.cape = A.stormBossArmor; look.eye = A.stormGlow; look.scale = 2.4f;
                         break;
+                    case 3: // Morvain, the Ash Regent: quick, ranged ash and a lunging charge
+                        health.SetMax(1400f); speed = 4.4f; damage = 30f; range = 3.4f; windup = 0.62f; cooldown = 1.25f;
+                        look.armor = A.bossArmor; look.cape = A.heroCape; look.eye = A.fire; look.scale = 2.1f; look.bulky = false;
+                        break;
+                    case 4: // Aurelion, the Ashen God: colossal, every attack in the book
+                        health.SetMax(1900f); speed = 3.7f; damage = 32f; range = 4.4f; windup = 0.8f; cooldown = 1.35f;
+                        look.armor = A.gold; look.cape = A.gold; look.eye = A.gorrunGlow; look.scale = 2.9f;
+                        break;
                     default:
                         health.SetMax(1100f); speed = 3.8f; damage = 30f; range = 3.6f; windup = 0.75f; cooldown = 1.5f;
                         look.armor = A.bossArmor; look.cape = A.bossArmor;
@@ -132,7 +140,7 @@ public class Enemy : MonoBehaviour
 
         if (elite)
         {
-            displayName = Missions.EliteName[Mathf.Clamp(mapIndex, 0, 2)];
+            displayName = Missions.EliteName[Mathf.Clamp(mapIndex, 0, Missions.EliteName.Length - 1)];
             health.SetMax(health.maxHealth * 4.2f);
             damage *= 1.35f; poiseMax = Mathf.Max(poiseMax, 90f) * 1.5f; knockResist = 0.85f;
             scale *= 1.25f; look.scale = scale;
@@ -185,19 +193,19 @@ public class Enemy : MonoBehaviour
         FX.Ring(transform.position, A.spawnRing, 1.6f * scale, 0.9f);
         FX.Shards(transform.position, A.spawnRing, 8, 5f, 0.1f);
         SFX.Play(SFX.S.Spawn, t == EnemyType.Boss ? 1f : 0.25f, t == EnemyType.Boss ? 0.6f : 1f);
-        if (t == EnemyType.Boss) SFX.Play(SFX.S.Roar, 1f, bossKind == 1 ? 1.3f : bossKind == 2 ? 0.8f : 1f);
+        if (t == EnemyType.Boss) SFX.Play(SFX.S.Roar, 1f, bossKind == 1 ? 1.3f : bossKind == 2 ? 0.8f : bossKind == 4 ? 0.65f : 1f);
         if (model != null && (t == EnemyType.Boss || t == EnemyType.Brute)) model.Play("Roar", 0.2f);
     }
 
     void InitTotem(int mapIndex)
     {
         var A = GameAssets.I;
-        displayName = Missions.TotemName[Mathf.Clamp(mapIndex, 0, 2)];
+        displayName = Missions.TotemName[Mathf.Clamp(mapIndex, 0, Missions.TotemName.Length - 1)];
         health.SetMax(mapIndex == 2 ? 200f : 240f);
         speed = 0f; damage = 0f; poiseMax = 9999f; knockResist = 1f; scale = 1.3f;
         stunMax = 99999f;
         var stone = mapIndex == 1 ? A.frostStone : mapIndex == 2 ? A.stormStone : A.darkStone;
-        var glow = mapIndex == 1 ? A.frostGlow : mapIndex == 2 ? A.stormGlow : A.fire;
+        var glow = mapIndex == 1 ? A.frostGlow : mapIndex == 2 ? A.stormGlow : mapIndex == 4 ? A.gorrunGlow : A.fire;
         rig = new Rig { scale = scale };
         rig.visual = CharacterBuilder.Pivot("Visual", transform, Vector3.zero);
         rig.head = rig.torso = rig.handR = rig.handL = rig.visual;
@@ -272,6 +280,14 @@ public class Enemy : MonoBehaviour
                 if (model == null)
                 foreach (var arm in new[] { rig.armL, rig.armR })
                     CharacterBuilder.Part(rig, PrimitiveType.Cube, arm, new Vector3(0, 0.35f, 0), new Vector3(0.07f, 0.5f, 0.07f), A.stormGlow, default, true);
+                break;
+            case 3:
+                glow = A.fire; lightCol = new Color(1f, 0.5f, 0.2f);
+                CharacterBuilder.GreatSword(rig, A.gold, A.fire, 2.0f); // the regent's ceremonial blade
+                break;
+            case 4:
+                glow = A.gorrunGlow; lightCol = new Color(1f, 0.75f, 0.35f);
+                CharacterBuilder.Maul(rig, A.gold, A.gold, A.gorrunGlow, out _);
                 break;
             default:
                 glow = A.bossGlow; lightCol = new Color(0.7f, 0.25f, 1f);
@@ -432,6 +448,14 @@ public class Enemy : MonoBehaviour
             case 2: // Ozrek
                 if (dist > 7f) a = phase2 && attackCount % 2 == 0 ? Attack.Charge : Attack.Storm;
                 else if (inMelee) a = attackCount % 3 == 2 ? Attack.Slam : (attackCount % 5 == 4 ? Attack.Storm : Attack.Swipe);
+                break;
+            case 3: // Morvain
+                if (dist > 7f) a = phase2 && attackCount % 2 == 0 ? Attack.Charge : Attack.Volley;
+                else if (inMelee) a = attackCount % 4 == 3 ? Attack.Nova : attackCount % 4 == 1 ? Attack.Slam : Attack.Swipe;
+                break;
+            case 4: // Aurelion
+                if (dist > 7f) a = (attackCount % 4) switch { 0 => Attack.Storm, 1 => Attack.Volley, 2 => phase2 ? Attack.SpikeLine : Attack.Volley, _ => Attack.Charge };
+                else if (inMelee) a = attackCount % 3 == 2 ? (phase2 ? Attack.Nova : Attack.Slam) : Attack.Swipe;
                 break;
             default: // Vorthak
                 if (phase2 && dist > 8f) a = Attack.Charge;
@@ -635,7 +659,10 @@ public class Enemy : MonoBehaviour
     void TintRenderers()
     {
         // Map tint, telegraph glow during windup, freeze tint, hit flash
-        Color tint = type == EnemyType.Boss ? Color.white : mapTint;
+        Color tint = type != EnemyType.Boss ? mapTint
+                   : bossKind == 3 ? new Color(0.72f, 0.7f, 0.68f)   // Morvain: ash-grey regent
+                   : bossKind == 4 ? new Color(1.4f, 1.12f, 0.7f)    // Aurelion: gilded god
+                   : Color.white;
         if (freezeTimer > 0f) tint = new Color(0.55f, 0.8f, 1.2f);
         if (state == State.Windup) tint = Color.Lerp(tint, new Color(1.6f, 0.5f, 0.3f), 0.5f + 0.5f * Mathf.Sin(Time.time * 30f));
         tint = Color.Lerp(tint, new Color(3f, 3f, 3f), flash);
@@ -696,7 +723,7 @@ public class Enemy : MonoBehaviour
             GameManager.I?.ShowMessage(BossDefs.Enrage[bossKind], 2f);
             GameManager.I?.Say(BossDefs.Taunt[bossKind]);
             model?.Play("Roar", 0.15f);
-            var mat = bossKind == 1 ? GameAssets.I.frostGlow : bossKind == 2 ? GameAssets.I.stormGlow : GameAssets.I.bossGlow;
+            var mat = bossKind == 1 ? GameAssets.I.frostGlow : bossKind == 2 ? GameAssets.I.stormGlow : bossKind == 3 ? GameAssets.I.fire : bossKind == 4 ? GameAssets.I.gorrunGlow : GameAssets.I.bossGlow;
             FX.Ring(transform.position, mat, 9f, 0.7f);
             FX.Shake(1.2f);
             SFX.Play(SFX.S.Roar, 1f, 0.8f);
@@ -704,7 +731,7 @@ public class Enemy : MonoBehaviour
             if (!summoned)
             {
                 summoned = true;
-                GameManager.I?.SpawnAdds(bossKind == 1 ? EnemyType.Stalker : bossKind == 2 ? EnemyType.Caster : EnemyType.Grunt, 3);
+                GameManager.I?.SpawnAdds(bossKind == 1 ? EnemyType.Stalker : bossKind == 2 || bossKind == 4 ? EnemyType.Caster : bossKind == 3 ? EnemyType.Brute : EnemyType.Grunt, bossKind == 3 ? 2 : 3);
             }
         }
     }

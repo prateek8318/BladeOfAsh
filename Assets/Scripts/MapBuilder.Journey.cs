@@ -25,8 +25,10 @@ public static partial class MapBuilder
         new[] { "THE BURNT GATE", "ASHEN MARKET", "BEACON HILL", "THE PIT BARRACKS", "THE FEEDING PIT" },
         new[] { "THE SILENT GROVE", "WARDSTONE CIRCLE", "SPIRE HOLLOW", "THE WHITE PASS", "WARDEN'S BRIDGE" },
         new[] { "THE CLOUD STAIR", "ROD FIELDS", "HERALD'S PERCH", "THE GROUNDING STONE", "EYE OF THE STORM" },
+        new[] { "THE KING'S ROAD", "CENSER ROW", "THE BELL TOWER", "THE REGENT'S STAIR", "THE BURNING MARKET" },
+        new[] { "THE DESCENT", "HALL OF PILLARS", "THE OATHSTONE", "THE GILDED DEEP", "THE KEEPER'S VIGIL" },
     };
-    static readonly string[] GateNames = { "THE COLOSSEUM GATE", "THE MATRIARCH'S HOLLOW", "THE SUMMIT STAIR" };
+    static readonly string[] GateNames = { "THE COLOSSEUM GATE", "THE MATRIARCH'S HOLLOW", "THE SUMMIT STAIR", "THE REGENT'S HALL", "THE THRONE OF THE GOD" };
 
     struct Theme { public Material floor, wall, wall2, accent; public Color light; public float wallMin, wallMax; }
     static Theme theme;
@@ -41,6 +43,8 @@ public static partial class MapBuilder
         {
             1 => new Theme { floor = A.snow, wall = A.frostStone, wall2 = A.ice, accent = A.frostGlow, light = new Color(0.45f, 0.8f, 1f), wallMin = 7f, wallMax = 13f },
             2 => new Theme { floor = A.stormStone, wall = A.obsidian, wall2 = A.stormStone, accent = A.stormRune, light = new Color(0.62f, 0.55f, 1f), wallMin = 3f, wallMax = 6f },
+            3 => new Theme { floor = A.arenaFloor, wall = A.darkStone, wall2 = A.stone, accent = A.rune, light = new Color(1f, 0.55f, 0.25f), wallMin = 8f, wallMax = 14f },
+            4 => new Theme { floor = A.darkStone, wall = A.obsidian, wall2 = A.stone, accent = A.gold, light = new Color(1f, 0.72f, 0.35f), wallMin = 9f, wallMax = 16f },
             _ => new Theme { floor = A.ashGround, wall = A.darkStone, wall2 = A.stone, accent = A.fire, light = new Color(1f, 0.5f, 0.15f), wallMin = 7f, wallMax = 12f },
         };
 
@@ -107,7 +111,7 @@ public static partial class MapBuilder
         {
             float a = k / 6f * 360f + R(-10f, 10f);
             var dir = Quaternion.Euler(0, a, 0) * Vector3.forward;
-            Deco(PrimitiveType.Cube, root, center + dir * r * 0.42f + Vector3.up * 0.02f, new Vector3(0.07f, 0.01f, r * 0.45f), jmap == 0 ? GameAssets.I.rune : theme.accent, new Vector3(0, a, 0)); // molten seam, not neon
+            Deco(PrimitiveType.Cube, root, center + dir * r * 0.42f + Vector3.up * 0.02f, new Vector3(0.07f, 0.01f, r * 0.45f), jmap == 0 || jmap >= 3 ? GameAssets.I.rune : theme.accent, new Vector3(0, a, 0)); // molten seam, not neon
         }
 
         // wall ring with openings
@@ -126,7 +130,7 @@ public static partial class MapBuilder
                 new Vector3(R(-4f, 4f), a, R(-5f, 5f)));
             if (jmap == 2 && rnd.NextDouble() < 0.35) StormRod(center + dir * (r + 0.6f));
             if (jmap == 1 && rnd.NextDouble() < 0.35) Pine(center + dir * (r + 4.5f + R(0f, 3f)), R(1.1f, 1.6f));
-            if (jmap == 0 && rnd.NextDouble() < 0.18) Rubble(center + dir * (r - 0.8f));
+            if ((jmap == 0 || jmap >= 3) && rnd.NextDouble() < 0.18) Rubble(center + dir * (r - 0.8f));
         }
 
         // lights: braziers / crystals / rods around the edge
@@ -231,7 +235,7 @@ public static partial class MapBuilder
         Object.DestroyImmediate(seam.GetComponent<Collider>());
         seam.transform.SetParent(vis, false);
         seam.transform.localPosition = new Vector3(0, 1.4f, -0.04f); seam.transform.localScale = new Vector3(10.6f, 0.05f, 0.04f);
-        seam.GetComponent<Renderer>().sharedMaterial = jmap == 0 ? A.rune : theme.accent;
+        seam.GetComponent<Renderer>().sharedMaterial = jmap == 0 || jmap >= 3 ? A.rune : theme.accent;
         var top = GameObject.CreatePrimitive(PrimitiveType.Cube);
         Object.DestroyImmediate(top.GetComponent<Collider>());
         top.transform.SetParent(vis, false);
@@ -281,7 +285,7 @@ public static partial class MapBuilder
         var A = GameAssets.I;
         Solid(PrimitiveType.Cube, root, pos + Vector3.up * 0.6f, new Vector3(0.45f, 1.2f, 0.45f), A.iron);
         Deco(PrimitiveType.Cube, root, pos + Vector3.up * 1.3f, new Vector3(1.1f, 0.3f, 1.1f), A.iron, new Vector3(0, 45, 0));
-        Flame(pos + Vector3.up * 1.45f, 0.6f, jmap == 2 ? new Color(0.6f, 0.45f, 1f) : jmap == 1 ? new Color(0.45f, 0.75f, 1f) : new Color(1f, 0.55f, 0.18f));
+        Flame(pos + Vector3.up * 1.45f, 0.6f, jmap == 2 ? new Color(0.6f, 0.45f, 1f) : jmap == 1 ? new Color(0.45f, 0.75f, 1f) : jmap == 4 ? new Color(1f, 0.72f, 0.3f) : new Color(1f, 0.55f, 0.18f));
         PointLight(pos + Vector3.up * 2.3f, theme.light, 11f, 2.2f, true, jmap == 2 ? 0.9f : 0.6f);
     }
 

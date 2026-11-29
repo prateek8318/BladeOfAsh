@@ -998,7 +998,7 @@ public class GameManager : MonoBehaviour
         float behind = (p.transform.eulerAngles.y + 180f) * Mathf.Deg2Rad;
         float start = behind + 2.4f;
         string title = Map.name;
-        string sub = storyMode ? $"CHAPTER {new[] { "I", "II", "III" }[SelectedMap]}  ·  {Map.subtitle}" : Map.subtitle;
+        string sub = storyMode ? $"CHAPTER {new[] { "I", "II", "III", "IV", "V" }[Mathf.Clamp(SelectedMap, 0, 4)]}  ·  {Map.subtitle}" : Map.subtitle;
         RunCine(6.5f, (float k, out Vector3 pos, out Vector3 look) =>
         {
             float e = Ease(k);
@@ -1393,7 +1393,7 @@ public class GameManager : MonoBehaviour
     // Locations on the world map (u = left..right, v = top..bottom)
     static readonly Vector2[] MapNodes = { new Vector2(0.2f, 0.58f), new Vector2(0.48f, 0.26f), new Vector2(0.8f, 0.42f) };
     static readonly Vector2 Emberhold = new Vector2(0.52f, 0.74f);
-    static readonly Color[] RealmColor = { new Color(1f, 0.5f, 0.2f), new Color(0.5f, 0.85f, 1f), new Color(0.72f, 0.6f, 1f) };
+    static readonly Color[] RealmColor = { new Color(1f, 0.5f, 0.2f), new Color(0.5f, 0.85f, 1f), new Color(0.72f, 0.6f, 1f), new Color(1f, 0.62f, 0.4f), new Color(1f, 0.8f, 0.35f) };
 
     // Procedural world map of Ashenreach: volcanic west, frozen north, storm peaks east, Emberhold in the south.
     static Texture2D MakeWorldMap(int W, int H)
@@ -1687,10 +1687,12 @@ public class GameManager : MonoBehaviour
         {
             float my = cy + ch + 52;
             Shadowed(new Rect(0, my - 34, w, 30), "CHOOSE YOUR REALM   ( W / S )", center, Color.white);
-            for (int i = 0; i < MapDef.All.Length; i++)
+            int nm = MapDef.All.Length;
+            float mw = (3f * cw + 2f * gap - gap * (nm - 1)) / nm; // realm cards share the hero row's width
+            for (int i = 0; i < nm; i++)
             {
                 var m = MapDef.All[i];
-                var r = new Rect(cx + i * (cw + gap), my, cw, 96);
+                var r = new Rect(cx + i * (mw + gap), my, mw, 96);
                 bool sel = i == SelectedMap;
                 Color mc = RealmColor[i];
                 Box(r, new Color(0.05f, 0.04f, 0.04f, sel ? 0.9f : 0.6f));
@@ -1731,7 +1733,7 @@ public class GameManager : MonoBehaviour
         if (p.showMap)
         {
             float mh = Mathf.Min(h * 0.44f, (w - 200f) * 0.5625f), mw = mh / 0.5625f;
-            int conquered = endingMusic ? 3 : SelectedMap + (p.header.StartsWith("THE ") && !p.header.StartsWith("THE OATH") && !p.header.StartsWith("THE RETURN") ? 1 : 0);
+            int conquered = endingMusic ? 5 : SelectedMap + (p.header.StartsWith("THE ") && !p.header.StartsWith("THE OATH") && !p.header.StartsWith("THE RETURN") ? 1 : 0);
             DrawWorldMap(new Rect((w - mw) * 0.5f, top, mw, mh), conquered, endingMusic ? -1 : SelectedMap, fade);
             top += mh + 18f;
         }
@@ -1800,10 +1802,20 @@ public class GameManager : MonoBehaviour
         // Emberhold
         {
             var q = P(Emberhold); float s = r.width / 34f;
-            bool lit = conquered >= 3;
-            Tex(new Rect(q.x - s, q.y - s, s * 2, s * 2), disc, new Color(lit ? 1f : 0.4f, lit ? 0.75f : 0.35f, lit ? 0.3f : 0.3f, alpha));
+            bool lit = conquered >= 5, home = current >= 3;
+            if (home)
+            {
+                float pulse = 1.6f + 0.6f * Mathf.Repeat(Time.unscaledTime * 0.8f, 1f);
+                Tex(new Rect(q.x - s * pulse, q.y - s * pulse, s * 2 * pulse, s * 2 * pulse), ring, new Color(1f, 0.7f, 0.3f, (1f - Mathf.Repeat(Time.unscaledTime * 0.8f, 1f)) * alpha));
+            }
+            Tex(new Rect(q.x - s, q.y - s, s * 2, s * 2), disc, new Color(lit || home ? 1f : 0.4f, lit || home ? 0.75f : 0.35f, lit || home ? 0.3f : 0.3f, alpha));
             Tex(new Rect(q.x - s * 1.4f, q.y - s * 1.4f, s * 2.8f, s * 2.8f), ring, new Color(1f, 0.8f, 0.5f, 0.8f * alpha));
-            Shadowed(new Rect(q.x - 160, q.y + s * 1.4f, 320, 24), lit ? "EMBERHOLD — THE FLAME BURNS" : "EMBERHOLD — THE COLD ALTAR", new GUIStyle(lab) { fontSize = lab.fontSize + 1 }, new Color(1f, 0.85f, 0.55f, alpha));
+            string homeText = lit ? "EMBERHOLD — THE FLAME BURNS"
+                            : current == 4 ? "BENEATH EMBERHOLD — THE UNDYING THRONE"
+                            : conquered >= 4 ? "EMBERHOLD — RECLAIMED"
+                            : current == 3 ? "EMBERHOLD — THE REGENT WAITS"
+                            : "EMBERHOLD — THE COLD ALTAR";
+            Shadowed(new Rect(q.x - 200, q.y + s * 1.4f, 400, 24), homeText, new GUIStyle(lab) { fontSize = lab.fontSize + 1 }, new Color(1f, 0.85f, 0.55f, alpha));
         }
 
         for (int i = 0; i < 3; i++)

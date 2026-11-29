@@ -14,7 +14,7 @@ public class EnemyModel : MonoBehaviour
     public static int ModelIndex(EnemyType t, int bossKind) => t switch
     {
         EnemyType.Grunt => 0, EnemyType.Brute => 1, EnemyType.Caster => 2, EnemyType.Stalker => 3,
-        _ => 4 + Mathf.Clamp(bossKind, 0, 2)
+        _ => bossKind == 3 ? 4 : bossKind == 4 ? 6 : 4 + Mathf.Clamp(bossKind, 0, 2) // Morvain/Aurelion reuse bodies, retinted and rescaled
     };
 
     public static EnemyModel TryAttach(Rig rig, int index, float scale)
