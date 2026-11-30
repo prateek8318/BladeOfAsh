@@ -5,7 +5,7 @@ using UnityEngine;
 // Game-feel helpers: screen shake, hit-stop, debris, shockwave rings, floating damage numbers.
 public static class FX
 {
-    public static float shake;
+    public static float shake; // read by the camera; start one with Shake(), because only the runner makes it fade
 
     static FXRunner runner;
     static FXRunner Runner
@@ -21,7 +21,7 @@ public static class FX
         }
     }
 
-    public static void Shake(float amount) { shake = Mathf.Max(shake, amount); }
+    public static void Shake(float amount) { shake = Mathf.Max(shake, amount); _ = Runner; }
 
     public static void HitStop(float seconds) { Runner.DoHitStop(seconds); }
 
@@ -128,8 +128,11 @@ public static class FX
         r.radius = radius; r.duration = duration;
     }
 
+    public static bool showNumbers = false; // floating numbers break the weight of a fight; health bars show the damage instead
+
     public static void DamageNumber(Vector3 pos, float amount, bool onPlayer)
     {
+        if (!showNumbers) return;
         Runner.numbers.Add(new FXRunner.Number
         {
             pos = pos + Random.insideUnitSphere * 0.3f,

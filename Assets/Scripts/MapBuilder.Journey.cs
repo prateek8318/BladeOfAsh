@@ -58,13 +58,13 @@ public static partial class MapBuilder
         var centers = new List<Vector3>(); var radii = new List<float>();
         var c = new Vector3(0, 0, -1900f) /* beyond the far clip, so the journey and arena landscapes never meet */;
         float heading = 0f;
-        centers.Add(c); radii.Add(10f);
+        centers.Add(c); radii.Add(12f);
         // in order: start, battle 1, wilds, battles 2-3, wilds, battle 4, escape road, battle 5, great gate
-        float[] size = { 10f, 15.5f, 42f, 15.5f, 15.5f, 36f, 17f, 15.5f, 12f };
+        float[] size = { 12f, 21f, 56f, 21f, 21f, 50f, 23f, 21f, 14f };
         for (int i = 1; i < size.Length; i++)
         {
             heading = Mathf.Clamp(heading + R(-36f, 36f), -50f, 50f);
-            float road = i == EscapeCorridor + 1 ? 135f : i == 1 || i == size.Length - 1 ? 18f : R(20f, 27f) + (IsBridge(i - 1) ? 34f : 0f);
+            float road = i == EscapeCorridor + 1 ? 135f : i == 1 || i == size.Length - 1 ? 26f : R(32f, 44f) + (IsBridge(i - 1) ? 34f : 0f);
             c += Quaternion.Euler(0, heading, 0) * Vector3.forward * (size[i - 1] + size[i] + road);
             centers.Add(c); radii.Add(size[i]);
         }
@@ -81,6 +81,8 @@ public static partial class MapBuilder
             Area(centers[i], radii[i], openings, i, wild);
             if (toPrev.HasValue) Gatehouse(centers[i] + toPrev.Value * (radii[i] + 1.2f), toPrev.Value);
             if (toNext.HasValue) Gatehouse(centers[i] + toNext.Value * (radii[i] + 1.2f), toNext.Value);
+            if (toPrev.HasValue) SealGate(centers[i] + toPrev.Value * (radii[i] + 1.4f), toPrev.Value, IsBridge(i - 1));
+            if (toNext.HasValue) SealGate(centers[i] + toNext.Value * (radii[i] + 1.4f), toNext.Value, IsBridge(i));
             if (combat)
             {
                 barriers[i, 0] = Gate(centers[i] + toPrev.Value * (radii[i] + 0.6f), toPrev.Value, false);
@@ -168,7 +170,7 @@ public static partial class MapBuilder
         });
 
         // lights: braziers / crystals / rods around the edge
-        int lights = index == 0 ? 2 : wild ? 8 : 4;
+        int lights = index == 0 ? 2 : wild ? 10 : 5;
         for (int k = 0; k < lights; k++)
         {
             float a = (k + 0.5f) / lights * 360f + R(-15f, 15f);
@@ -228,6 +230,17 @@ public static partial class MapBuilder
         if (jmap == 1) CrystalCluster(Vector3.Lerp(pa, pb, 0.5f) - right * (width * 0.5f - 0.8f));
         else Brazier(Vector3.Lerp(pa, pb, 0.5f) - right * (width * 0.5f - 0.9f));
         Shaft(Vector3.Lerp(pa, pb, R(0.3f, 0.7f)), R(24f, 32f), R(2.5f, 4f));
+    }
+
+    // Invisible walls from the edge of the road (or the narrower bridge) across to the ring wall, so nobody can
+    // slip between a gate tower and the parapet and fall into the gorge.
+    public static bool sealGates = true; // AutoTest -noseal: leave them out, to prove that the world check finds the gaps
+    static void SealGate(Vector3 pos, Vector3 outward, bool bridge)
+    {
+        if (!sealGates) return;
+        var rot = Quaternion.LookRotation(outward);
+        float inner = bridge ? 3.9f : 5f;
+        for (int s = -1; s <= 1; s += 2) Blocker(pos + rot * new Vector3(s * (inner + 4f), 4f, 0), new Vector3(8f, 9f, 1.2f), rot);
     }
 
     static Barrier Gate(Vector3 pos, Vector3 outward, bool closed)
@@ -462,6 +475,8 @@ public class EmberChest : MonoBehaviour
             reward = "+8% DAMAGE";
         }
         opened++;
+        Upgrades.shards += 40;
+        reward += "   +40 SHARDS";
         SaveGame.MarkFound(id);
         GameManager.I?.ShowMessage("EMBER CHEST", 1.6f);
         GameManager.I?.ShowWeapon(reward);

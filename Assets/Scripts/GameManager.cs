@@ -122,6 +122,7 @@ public partial class GameManager : MonoBehaviour
     {
         I = this;
         Time.timeScale = 1f;
+        FX.shake = 0f; // static too: the object that fades it goes away with the old scene
         ThirdPersonCamera.cineActive = false; // static: a campfire or cutscene may have left it on
         Enemy.All.Clear();
         if (GameAssets.I == null) GameAssets.I = GetComponent<GameAssets>();
@@ -139,7 +140,10 @@ public partial class GameManager : MonoBehaviour
                 if (args[i] == "-map") int.TryParse(args[i + 1], out SelectedMap);
                 if (args[i] == "-wave") { int.TryParse(args[i + 1], out startWave); startWave = Mathf.Max(0, startWave - 1); }
                 if (args[i] == "-screen") debugScreen = args[i + 1];
+                if (args[i] == "-shards") int.TryParse(args[i + 1], out Upgrades.shards);
+                if (args[i] == "-upgrades" && int.TryParse(args[i + 1], out int lv)) for (int k = 0; k < Upgrades.Count; k++) Upgrades.level[k] = Mathf.Clamp(lv, 0, Upgrades.MaxLevel);
                 if (args[i] == "-scale") float.TryParse(args[i + 1], out RenderScale.Fixed);
+                if (args[i] == "-noseal") MapBuilder.sealGates = false;
                 if (args[i] == "-cell" && float.TryParse(args[i + 1], out float cell) && cell > 1f) MapBuilder.MergeCell = cell;
             }
             SelectedHero = Mathf.Clamp(SelectedHero, 0, HeroDef.All.Length - 1);
@@ -204,6 +208,7 @@ public partial class GameManager : MonoBehaviour
             case "map": page = Page.WorldMap; break;
             case "controls": page = Page.Controls; break;
             case "pause": BeginRun(); SetPaused(true); break;
+            case "forge": BeginRun(); OpenForge(true); break;
             case "hud": BeginRun(); break;
             case "camp": StartCamp(); break;
             case "tutorial": StartTutorial(false); break;
@@ -288,6 +293,8 @@ public partial class GameManager : MonoBehaviour
             if (phase != Phase.GameOver) return;
         }
 
+        if (InputEnabled && Input.GetKeyDown(KeyCode.U)) { OpenForge(true); return; }
+
         bool up = Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W);
         bool down = Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S);
         bool ok = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space);
@@ -349,12 +356,12 @@ public partial class GameManager : MonoBehaviour
                 if (back) { SetPaused(true); break; }
                 runTime += Time.deltaTime;
                 spawnTimer -= Time.deltaTime;
-                int cap = waveIndex >= 3 ? 6 : 5;
+                int cap = waveIndex >= 3 ? 7 : 6;
                 if (pending.Count > 0 && spawnTimer <= 0f && Enemy.All.Count < cap)
                 {
                     var e = Spawn(pending.Dequeue(), RandomSpawnPoint());
                     if (e.type == EnemyType.Boss) { boss = e; CineBossIntro(e); }
-                    spawnTimer = 0.55f;
+                    spawnTimer = 0.4f;
                 }
                 if (waveIndex >= Waves.Length - 1)
                 {
@@ -419,6 +426,7 @@ public partial class GameManager : MonoBehaviour
         SFX.Play(SFX.S.Boom, 0.5f, 1.1f);
         if (storyMode)
         {
+            Upgrades.Reset();
             SaveGame.Begin(SelectedHero);
             saved = SaveGame.Current;
             StartStory(Story.Prologue(SelectedHero), () => StartTutorial(true));
@@ -481,7 +489,7 @@ public partial class GameManager : MonoBehaviour
         SaveGame.Current = null;
         Time.timeScale = 1f;
         storyMode = false; pendingChapterIntro = false;
-        PlayerController.bonusHealth = 0f; PlayerController.bonusDamage = 0f; EmberChest.opened = 0;
+        PlayerController.bonusHealth = 0f; PlayerController.bonusDamage = 0f; EmberChest.opened = 0; Upgrades.Reset();
         Carry(false);
         Reload();
     }
@@ -489,7 +497,7 @@ public partial class GameManager : MonoBehaviour
     void SetPaused(bool p)
     {
         paused = p;
-        pauseIndex = 0; pauseControls = false;
+        pauseIndex = 0; pauseControls = false; forgeOpen = false;
         Time.timeScale = p ? 0f : 1f;
         if (p) Autosave();
         Cursor.lockState = p ? CursorLockMode.None : CursorLockMode.Locked;
@@ -497,12 +505,13 @@ public partial class GameManager : MonoBehaviour
         SFX.Play(SFX.S.Throw, 0.3f, p ? 0.7f : 1.2f);
     }
 
-    static string[] PauseItems => new[] { "RESUME", "RESTART REALM", "CONTROLS", GraphicsLevel.Label, "MAIN MENU", "QUIT GAME" };
+    static string[] PauseItems => new[] { "RESUME", "FORGE  (UPGRADES)", "RESTART REALM", "CONTROLS", GraphicsLevel.Label, "MAIN MENU", "QUIT GAME" };
 
     void UpdatePause()
     {
         bool back = Input.GetKeyDown(KeyCode.Escape);
         bool ok = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space);
+        if (forgeOpen) { UpdateForge(back, ok); return; }
         if (pauseControls) { if (back || ok) pauseControls = false; return; }
         if (back) { SetPaused(false); return; }
         if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W)) pauseIndex = (pauseIndex + PauseItems.Length - 1) % PauseItems.Length;
@@ -515,11 +524,12 @@ public partial class GameManager : MonoBehaviour
         switch (i)
         {
             case 0: SetPaused(false); break;
-            case 1: if (phase == Phase.Camp) SetPaused(false); else RestartRealm(); break; // a campfire has nothing to restart
-            case 2: pauseControls = true; break;
-            case 3: GraphicsLevel.Cycle(); break;
-            case 4: BackToMenu(); break;
-            case 5: Application.Quit(); break;
+            case 1: OpenForge(false); break;
+            case 2: if (phase == Phase.Camp) SetPaused(false); else RestartRealm(); break; // a campfire has nothing to restart
+            case 3: pauseControls = true; break;
+            case 4: GraphicsLevel.Cycle(); break;
+            case 5: BackToMenu(); break;
+            case 6: Application.Quit(); break;
         }
     }
 
@@ -574,6 +584,7 @@ public partial class GameManager : MonoBehaviour
     {
         waveIndex++;
         mission = Missions.Get(SelectedMap, waveIndex);
+        missionShards = 0;
         countdown = 3f;
         if (waveIndex > 0 && waveIndex != startWave) PlayerController.I?.health.Heal(40f);
         SetupQuest(0, 0, false);
@@ -943,7 +954,7 @@ public partial class GameManager : MonoBehaviour
             bool behind = sp.z < 0f;
             Vector2 q = new Vector2(sp.x / ui, (Screen.height - sp.y) / ui);
             if (behind) q = new Vector2(w - q.x, h - 60f);
-            q.x = Mathf.Clamp(q.x, 40f, w - 40f); q.y = Mathf.Clamp(q.y, 120f, h - 160f);
+            q.x = Mathf.Clamp(q.x, 40f, w - 40f); q.y = Mathf.Clamp(q.y, 120f, h - 215f);
             float d = Vector3.Distance(Flat(PlayerController.I.transform.position), Flat(world));
             var col = RealmColor[SelectedMap];
             float pulse = 1f + 0.15f * Mathf.Sin(Time.unscaledTime * 5f);
@@ -961,8 +972,9 @@ public partial class GameManager : MonoBehaviour
         for (int i = 0; i < 12; i++)
         {
             float a = Random.Range(0f, Mathf.PI * 2f);
-            var pos = arenaCenter + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * rad * Random.Range(0.55f, 1f);
-            if (Vector3.Distance(pos, p) > 7f) return pos;
+            var pos = arenaCenter + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * rad * Random.Range(0.2f, 1f);
+            float away = Vector3.Distance(pos, p);
+            if (away > 7f && (away < 14f || i > 8)) return pos; // close enough to join the fight quickly
         }
         return arenaCenter - Flat(p - arenaCenter).normalized * rad;
     }
@@ -985,10 +997,14 @@ public partial class GameManager : MonoBehaviour
         for (int i = 0; i < n; i++) pending.Enqueue(t);
     }
 
+    public int Kills => kills;
+    public Enemy SpawnForTest(EnemyType t, Vector3 pos) => Spawn(t, pos); // AutoTest -moves
+
     public void OnEnemyKilled(Enemy e)
     {
         if (e.trainingDummy) { dummyRespawn = 1.5f; return; }
         kills++;
+        GainShards(e);
         int baseScore = e.type switch
         {
             EnemyType.Grunt => 100, EnemyType.Brute => e.elite ? 2000 : 350, EnemyType.Caster => 200, EnemyType.Stalker => 250, EnemyType.Totem => 400, _ => 5000
@@ -1198,7 +1214,7 @@ public partial class GameManager : MonoBehaviour
         new TutStep { title = "HEAVY ATTACK", text = "Right-click for a heavy attack. Every weapon has its own (slam / cyclone / skyfall)", keys = new[] { "RIGHT CLICK" } },
         new TutStep { title = "DODGE ROLL", text = "Press SPACE to roll (twice). Roll right before a hit to trigger slow-motion", keys = new[] { "SPACE" } },
         new TutStep { title = "BLOCK & PARRY", text = "The dummy now fights back! HOLD F to block its swing. Tap F just as it hits = PARRY", keys = new[] { "HOLD F" } },
-        new TutStep { title = "JAVELIN", text = "Press E to throw your Galeshard javelin, then E again to call it back to your hand", keys = new[] { "E", "E" } },
+        new TutStep { title = "JAVELIN", text = "Press E to throw your Galeshard javelin, then E again to call it back to your hand. (T does the same with your main weapon)", keys = new[] { "E", "E" } },
         new TutStep { title = "SWITCH WEAPON", text = "Press Q (or 1 / 2 / 3) to swap between greatsword, twin blades and war maul", keys = new[] { "Q", "1", "2", "3" } },
         new TutStep { title = "EXECUTE", text = "Hit the dummy until its YELLOW stun bar is full, get close, then press V to EXECUTE", keys = new[] { "V", "or", "MIDDLE MOUSE" } },
         new TutStep { title = "ULTIMATE", text = "Your power bar is full. Press R to unleash your ULTIMATE", keys = new[] { "R" } },
@@ -1337,7 +1353,7 @@ public partial class GameManager : MonoBehaviour
     void DrawControlBar(float w, float h)
     {
         if (phase != Phase.Fighting && phase != Phase.Countdown) return;
-        var items = new (string key, string label)[] { ("LMB", "Attack"), ("RMB", "Heavy"), ("SPACE", "Dodge"), ("F", "Block/Parry"), ("E", "Javelin"), ("V", "Execute"), ("R", "Ultimate"), ("Q", "Weapon") };
+        var items = new (string key, string label)[] { ("LMB", "Attack"), ("RMB", "Heavy"), ("SPACE", "Dodge"), ("F", "Block/Parry"), ("T", "Throw weapon"), ("E", "Javelin"), ("V", "Execute"), ("R", "Ultimate"), ("Q", "Weapon"), ("U", "Forge") };
         var ks = new GUIStyle(center) { fontSize = 13, fontStyle = FontStyle.Bold };
         var ls = new GUIStyle(small) { fontSize = 13, alignment = TextAnchor.MiddleLeft };
         float total = 0f;
@@ -1359,6 +1375,24 @@ public partial class GameManager : MonoBehaviour
         }
     }
 
+    // A red arrow round the hero for each attack coming from outside the view, so it can be dodged or parried.
+    void DrawThreats(float w, float h, Camera cam, PlayerController p)
+    {
+        foreach (var e in Enemy.All)
+        {
+            if (e == null || e.health.IsDead || !e.WindingUp || Vector3.Distance(e.transform.position, p.transform.position) > 9f) continue;
+            var v = cam.WorldToViewportPoint(e.transform.position + Vector3.up * e.Scale);
+            if (v.z > 0f && v.x > 0.03f && v.x < 0.97f) continue;
+            var f = cam.transform.forward; f.y = 0;
+            float angle = Vector3.SignedAngle(f, Flat(e.transform.position) - Flat(p.transform.position), Vector3.up);
+            var c = new Vector2(w * 0.5f, h * 0.55f);
+            var old = GUI.matrix;
+            GUI.matrix = old * Matrix4x4.TRS(c, Quaternion.Euler(0, 0, angle), Vector3.one);
+            Tex(new Rect(-17, -225, 34, 34), arrow, new Color(1f, 0.22f, 0.12f, 0.7f + 0.25f * Mathf.Sin(Time.unscaledTime * 14f)));
+            GUI.matrix = old;
+        }
+    }
+
     // Floating health + stun bars over enemies, and the EXECUTE prompt.
     void DrawEnemyBars(float w, float h)
     {
@@ -1366,6 +1400,7 @@ public partial class GameManager : MonoBehaviour
         if (cam == null || p == null) return;
         float ui = Screen.height / h;
         var exec = p.ExecutableTarget();
+        DrawThreats(w, h, cam, p);
         foreach (var e in Enemy.All)
         {
             if (e == null || e.health.IsDead) continue;
@@ -1794,7 +1829,7 @@ public partial class GameManager : MonoBehaviour
         }
         else wy = cy + ch + 22;
 
-        Shadowed(new Rect(0, wy, w, 24), "ARSENAL:  1 ASHBRAND greatsword   ·   2 EMBERFANG TWINS   ·   3 THUNDERJAW MAUL   ·   E  Galeshard Javelin", new GUIStyle(center) { fontSize = 15 }, new Color(1f, 0.85f, 0.6f));
+        Shadowed(new Rect(0, wy, w, 24), "ARSENAL:  1 ASHBRAND greatsword   ·   2 EMBERFANG TWINS   ·   3 THUNDERJAW MAUL   ·   T  throw weapon   ·   E  Galeshard Javelin", new GUIStyle(center) { fontSize = 15 }, new Color(1f, 0.85f, 0.6f));
         var btn = new Rect(w * 0.5f - 170, wy + 34, 340, 50);
         Box(btn, new Color(0.6f, 0.2f, 0.05f, 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * 4f)));
         Frame(btn, new Color(1f, 0.6f, 0.2f), 2);
@@ -1941,6 +1976,7 @@ public partial class GameManager : MonoBehaviour
             Bar(new Rect(x, y + 32, 300, 14), p.rage / p.maxRage, ultCol, new Color(a.r * 0.2f, a.g * 0.2f, a.b * 0.2f));
             Shadowed(new Rect(x + 310, y + 26, 340, 26), p.UltActive ? $"{hero.ultName} ACTIVE" : full ? $"{hero.ultName} READY — press R" : hero.ultName, small, ultCol);
             Shadowed(new Rect(x, y + 56, 400, 26), p.SpearInHand ? "Galeshard Javelin: ready  [E] throw" : "Galeshard Javelin: thrown  [E] recall", small, new Color(0.5f, 0.85f, 1f));
+            Shadowed(new Rect(x + 330, y + 56, 420, 26), p.WeaponInHand ? "[T] throw weapon" : "Weapon thrown  [T] call it back", small, p.WeaponInHand ? new Color(1, 1, 1, 0.6f) : new Color(1f, 0.7f, 0.35f));
             if (p.Chilled) Shadowed(new Rect(x, y + 80, 300, 26), "<b>CHILLED</b> — slowed", small, new Color(0.6f, 0.9f, 1f));
 
             float sw = 172, sx = w - 3 * (sw + 8) - 22, sy = h - 112;
@@ -1954,6 +1990,10 @@ public partial class GameManager : MonoBehaviour
                 Shadowed(new Rect(r.x + 8, r.y + 4, 30, 22), $"<b>{i + 1}</b>", small, sel ? wc : new Color(1, 1, 1, 0.5f));
                 Shadowed(new Rect(r.x, r.y + 14, r.width, 30), WeaponDef.All[i].name, new GUIStyle(center) { fontSize = 13, fontStyle = FontStyle.Bold }, sel ? Color.white : new Color(1, 1, 1, 0.5f));
             }
+            bool canForge = false;
+            for (int i = 0; i < Upgrades.Count; i++) if (Upgrades.CostOf(i) > 0 && Upgrades.CostOf(i) <= Upgrades.shards) canForge = true;
+            Shadowed(new Rect(sx, sy - 50, 3 * (sw + 8), 24), $"{Upgrades.shards} cinder shards   [U] forge" + (canForge ? "  -  UPGRADE READY" : ""), new GUIStyle(center) { fontSize = 16, fontStyle = FontStyle.Bold },
+                canForge ? Color.Lerp(new Color(1f, 0.6f, 0.25f), new Color(1f, 0.9f, 0.6f), Mathf.PingPong(Time.unscaledTime, 1f)) : new Color(1f, 0.75f, 0.5f, 0.75f));
             Shadowed(new Rect(sx, sy - 24, 3 * (sw + 8), 22), "Q / 1-2-3  switch weapon", new GUIStyle(center) { fontSize = 13 }, new Color(1, 1, 1, 0.5f));
 
             if (p.Combo >= 2)
@@ -1994,7 +2034,7 @@ public partial class GameManager : MonoBehaviour
         if (messageTimer > 0f && !string.IsNullOrEmpty(message))
         {
             float al = Mathf.Clamp01(messageTimer * 2f);
-            Glow(new Rect(0, h * 0.28f, w, 90), message, big, new Color(1f, 0.6f, 0.25f, al), al);
+            Shadowed(new Rect(0, h * (phase == Phase.Countdown ? 0.28f : 0.15f), w, 60), message, new GUIStyle(big) { font = titleFont, fontStyle = FontStyle.Normal, fontSize = 38 }, new Color(0.97f, 0.9f, 0.8f, al)); // above the fight, not over it
         }
         if (weaponMsgTimer > 0f && p != null)
         {
@@ -2102,6 +2142,7 @@ public partial class GameManager : MonoBehaviour
     // ---------------------------------------------------------------- pause
     void DrawPause(float w, float h)
     {
+        if (forgeOpen) { DrawForge(w, h); return; }
         Box(new Rect(0, 0, w, h), new Color(0, 0, 0, 0.8f));
         Tex(new Rect(0, 0, w * 0.55f, h), gradL, new Color(1, 1, 1, 0.8f));
         float x = 90;
@@ -2132,8 +2173,8 @@ public partial class GameManager : MonoBehaviour
 
     void DrawHelp(float x, float y, bool backdrop)
     {
-        if (backdrop) Box(new Rect(x - 12, y - 10, 470, 325), new Color(0, 0, 0, 0.55f));
-        GUI.Label(new Rect(x, y, 460, 325),
+        if (backdrop) Box(new Rect(x - 12, y - 10, 470, 365), new Color(0, 0, 0, 0.55f));
+        GUI.Label(new Rect(x, y, 460, 365),
             "<b>CONTROLS</b>\n" +
             "WASD  move     Shift  sprint     Mouse  camera\n" +
             "Left click  light combo   ·   Right click  heavy\n" +
@@ -2142,9 +2183,11 @@ public partial class GameManager : MonoBehaviour
             "Space  dodge roll (roll at the last moment = slow-mo)\n" +
             "F (hold)  block   ·   tap F right before a hit = PARRY\n" +
             "   (parry a magic bolt to send it back!)\n" +
+            "T  throw your weapon  ·  T again = call it back (hits on the way)\n" +
             "E  throw javelin (freezes enemies)  ·  E again = recall\n" +
             "R  unleash your ULTIMATE when the bar is full\n" +
             "C  jump   ·   walk into wooden pegs to climb   ·   G  interact\n" +
+            "U  forge: upgrade weapons, shield and throwing\n" +
             "Esc  pause menu    H  toggle this help", small);
     }
 }

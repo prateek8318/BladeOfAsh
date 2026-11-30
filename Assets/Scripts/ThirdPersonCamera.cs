@@ -21,6 +21,7 @@ public class ThirdPersonCamera : MonoBehaviour
     public static bool cineActive, cineCut;
     public static Vector3 cinePos, cineLook;
     public static float cineFov = 50f, cineSmooth = 6f;
+    public static float kick; // degrees the view punches in on a heavy impact
     public static float cineKey = 1.6f; // brightness of the light on the hero's face
     bool wasCine;
 
@@ -62,6 +63,9 @@ public class ThirdPersonCamera : MonoBehaviour
             currentDistance = Vector3.Distance(transform.position, target.position + Vector3.up * height);
         }
         if (camComp != null) camComp.fieldOfView = Mathf.Lerp(camComp.fieldOfView, 60f, 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
+
+        if (camComp != null && kick > 0f) camComp.fieldOfView = Mathf.Max(50f, camComp.fieldOfView - kick);
+        kick = 0f;
 
         var gm = GameManager.I;
         if (gm != null && gm.IsTitle)

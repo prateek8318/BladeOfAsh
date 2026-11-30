@@ -45,7 +45,7 @@ public class Spear : MonoBehaviour
     void Fly()
     {
         float step = speed * Time.deltaTime;
-        var hits = Physics.SphereCastAll(transform.position, 0.3f, dir, step, ~0, QueryTriggerInteraction.Ignore);
+        var hits = Physics.SphereCastAll(transform.position, 0.3f, dir, step, ~(1 << 2), QueryTriggerInteraction.Ignore); // layer 2: invisible walls
         float best = float.MaxValue; RaycastHit? first = null;
         foreach (var h in hits)
         {

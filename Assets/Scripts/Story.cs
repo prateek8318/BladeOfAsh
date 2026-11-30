@@ -125,7 +125,7 @@ public static class Story
     {
         "BLADE OF ASH",
         "",
-        "AN ASHBORN STUDIO GAME",
+        "A PRATEEK STUDIO GAME",
         "",
         "— HEROES —",
         "Kael the Ashborn",

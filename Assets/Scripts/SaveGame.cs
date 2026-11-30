@@ -16,12 +16,14 @@ public class EnemySave
 [Serializable]
 public class SaveData
 {
-    public int version = 1;
+    public const int Latest = 2;        // 2: the realms became larger
+    public int version = Latest;
     public string stage = "intro";      // intro | run | victory | camp
     public int hero, map, wave, quest, questMask;
     public bool questStarted;
     public Vector3 pos; public float yaw;
     public float health = -1f, rage; public int weapon;
+    public int shards; public int[] upgrades = new int[Upgrades.Count];
     public int score, kills; public float time;
     public float bonusHealth, bonusDamage; public int chests;
     public bool fighting, inZone, bossArena;

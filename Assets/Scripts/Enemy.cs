@@ -15,7 +15,7 @@ public class Enemy : MonoBehaviour
     public Health health { get; private set; }
     public bool Phase2 => phase2;
 
-    enum State { Spawning, Chase, Windup, Charging, Recover, Stagger, Stunned, Executed, Dead }
+    enum State { Spawning, Chase, Windup, Charging, Recover, Stagger, Stunned, Executed, Dead, Evade }
     enum Attack { Swipe, Slam, Charge, Bolt, Volley, Nova, SpikeLine, Storm }
 
     State state;
@@ -37,6 +37,16 @@ public class Enemy : MonoBehaviour
     float freezeTimer;
     float staggerImmune;
     float flash;
+    // AutoTest: how hard the enemies press (melee only)
+    public static int statStrikes, statLanded; public static float statTime, statIdle;
+    // Aggression: enemies keep moving, strike from a run, follow up, sidestep, and break out of endless combos.
+    bool lunging;            // this windup ends in a leap at the hero
+    float lungeCooldown, evadeCooldown, comboPressure;
+    int followUps, lightStaggers, seenAttack;
+    Vector3 evadeDir;
+    int tier;                // chapter, 0-4: later enemies are tougher and bolder
+    public bool WindingUp => state == State.Windup || state == State.Charging;
+    float flinch; Vector3 flinchAxis; // the body rocks away from a blow
     float blinkCooldown = 3f;
     float strafeSign = 1f;
     int attackCount;
@@ -70,6 +80,8 @@ public class Enemy : MonoBehaviour
         type = t;
         var map = MapDef.All[Mathf.Clamp(mapIndex, 0, MapDef.All.Length - 1)];
         bossKind = map.bossKind;
+        tier = Mathf.Clamp(mapIndex, 0, 4);
+        lungeCooldown = Random.Range(0.5f, 2.5f);
         mapTint = map.enemyTint;
         cc = GetComponent<CharacterController>();
         health = GetComponent<Health>();
@@ -86,25 +98,25 @@ public class Enemy : MonoBehaviour
         {
             case EnemyType.Grunt:
                 displayName = map.gruntName;
-                health.SetMax(55f); speed = 4.4f; damage = 12f; range = 2.0f; windup = 0.55f; cooldown = 1.4f;
+                health.SetMax(72f); speed = 5f; damage = 12f; range = 2.0f; windup = 0.5f; cooldown = 0.95f;
                 poiseMax = 0f; knockResist = 0f; scale = 0.95f;
                 look.skin = A.gruntSkin; look.armor = A.gruntArmor; look.scale = scale;
                 break;
             case EnemyType.Brute:
                 displayName = map.bruteName;
-                health.SetMax(190f); speed = 3.2f; damage = 24f; range = 2.8f; windup = 0.85f; cooldown = 2.0f;
+                health.SetMax(210f); speed = 3.8f; damage = 24f; range = 2.8f; windup = 0.8f; cooldown = 1.3f;
                 poiseMax = 45f; knockResist = 0.6f; scale = 1.45f;
                 look.skin = A.bruteSkin; look.armor = A.bruteArmor; look.scale = scale; look.horns = true; look.bulky = true;
                 break;
             case EnemyType.Caster:
                 displayName = "Hexcaller";
-                health.SetMax(45f); speed = 3.8f; damage = 14f; range = 16f; windup = 0.8f; cooldown = 2.3f;
+                health.SetMax(45f); speed = 3.8f; damage = 14f; range = 16f; windup = 0.75f; cooldown = 1.8f;
                 poiseMax = 0f; knockResist = 0f; scale = 1.0f;
                 look.skin = A.gruntSkin; look.armor = A.casterRobe; look.cape = A.casterRobe; look.scale = scale; look.hood = true;
                 break;
             case EnemyType.Stalker:
                 displayName = "Shade Stalker";
-                health.SetMax(42f); speed = 7.0f; damage = 11f; range = 1.9f; windup = 0.38f; cooldown = 1.1f;
+                health.SetMax(54f); speed = 7.2f; damage = 11f; range = 1.9f; windup = 0.38f; cooldown = 0.8f;
                 poiseMax = 0f; knockResist = 0f; scale = 0.9f;
                 look.skin = A.stalkerSkin; look.armor = A.stalkerSkin; look.scale = scale; look.hood = true;
                 break;
@@ -137,6 +149,11 @@ public class Enemy : MonoBehaviour
                 poiseMax = 140f; knockResist = 0.9f; scale = look.scale;
                 break;
         }
+
+        // upgrades make the hero stronger every chapter, so the enemies grow too
+        health.SetMax(health.maxHealth * (1f + (t == EnemyType.Boss ? 0.08f : 0.15f) * tier));
+        damage *= 1f + (t == EnemyType.Boss ? 0.03f : 0.08f) * tier;
+        if (t == EnemyType.Boss) cooldown *= 0.8f;
 
         if (elite)
         {
@@ -327,7 +344,12 @@ public class Enemy : MonoBehaviour
         staggerImmune -= dt;
         blinkCooldown -= dt;
         flash = Mathf.MoveTowards(flash, 0f, dt * 6f);
-        attackCooldownTimer -= dt * timeMul;
+        var hero = Player;
+        bool opening = hero != null && hero.Attacking && hero.Focus != this;
+        attackCooldownTimer -= dt * timeMul * (opening ? 2.2f : 1f);
+        lungeCooldown -= dt; evadeCooldown -= dt;
+        comboPressure -= dt;
+        if (comboPressure <= 0f) lightStaggers = 0;
         stateTimer -= dt * timeMul;
         stunDecayDelay -= dt;
         if (stunDecayDelay <= 0f && state != State.Stunned) stun = Mathf.Max(0f, stun - dt * stunMax * 0.12f);
@@ -369,14 +391,50 @@ public class Enemy : MonoBehaviour
                     Blink(p);
                     break;
                 }
-                if (dist > range * 0.85f) move = dirToPlayer * spd;
+                if (TryEvade(p, dist, dirToPlayer)) break;
+                if (type != EnemyType.Boss && !elite && dist < range + 3.2f && MeleeAttackers() >= MaxAttackers(p))
+                {
+                    // others are already striking: keep moving round to the hero's back, ready for the next opening
+                    var flank = p.transform.position - Quaternion.Euler(0, strafeSign * 35f, 0) * p.transform.forward * (range + 1.1f);
+                    var to = flank - transform.position; to.y = 0;
+                    var around = Vector3.Cross(Vector3.up, dirToPlayer) * strafeSign;
+                    move = (to.magnitude > 1f ? (around + to.normalized * 0.6f).normalized * 0.85f : around * 0.45f) * spd;
+                    if (dist < range + 0.4f) move -= dirToPlayer * spd * 0.5f;
+                    if (Random.value < dt * 0.2f) strafeSign = -strafeSign;
+                    break;
+                }
+                if (type != EnemyType.Boss && !trainingDummy && dist > range + 0.8f && dist < 6.5f && lungeCooldown <= 0f && attackCooldownTimer <= 0f)
+                {
+                    lungeCooldown = Random.Range(3.5f, 6f) - 0.3f * tier;
+                    if (Random.value < 0.6f + 0.08f * tier)
+                    {
+                        BeginWindup(Attack.Swipe);
+                        lunging = true;
+                        stateTimer = Mathf.Max(stateTimer, 0.6f); // a fair warning before the leap
+                        model?.Play("Attack", 0.1f, stateTimer);
+                        break;
+                    }
+                }
+                // sprint across open ground, then close in without stopping
+                if (dist > range * 0.8f) move = dirToPlayer * spd * (type != EnemyType.Boss && dist > 6f ? 1.5f : 1f);
                 var choice = ChooseAttack(dist);
                 if (choice.HasValue) BeginWindup(choice.Value);
                 break;
 
             case State.Windup:
+                if (playerAlive && nextAttack == Attack.Swipe && dist > range * 0.75f)
+                {
+                    // strike on the move; a lunge crouches first, then leaps
+                    if (!lunging) move = dirToPlayer * speed * 0.9f * timeMul;
+                    else if (stateTimer < 0.32f) move = dirToPlayer * Mathf.Min(15f, (dist - range * 0.6f) / Mathf.Max(0.05f, stateTimer)) * timeMul;
+                }
                 if (playerAlive) Face(dirToPlayer, nextAttack == Attack.Charge || nextAttack == Attack.Bolt || nextAttack == Attack.Volley ? 10f : 3f);
                 if (stateTimer <= 0f) Strike(p, dist, dirToPlayer, playerAlive);
+                break;
+
+            case State.Evade:
+                move = evadeDir * 9.5f * timeMul;
+                if (stateTimer <= 0f) { state = State.Chase; attackCooldownTimer = Mathf.Min(attackCooldownTimer, 0.15f); } // straight into a counter-attack
                 break;
 
             case State.Charging:
@@ -425,7 +483,32 @@ public class Enemy : MonoBehaviour
         vy += -28f * dt;
         if (cc.enabled) cc.Move((move + knock + Vector3.up * vy) * dt);
 
+        if (type != EnemyType.Caster && type != EnemyType.Boss && playerAlive) { statTime += dt; if (move.magnitude < 0.3f && (state == State.Chase || state == State.Stagger)) statIdle += dt; }
         Animate(move.magnitude, dt);
+    }
+
+    static int MaxAttackers(PlayerController p) => 2 + (p != null && p.Attacking ? 1 : 0) + (GameManager.SelectedMap >= 2 ? 1 : 0);
+
+    // Quick enemies sometimes slip aside when the hero swings at them, then answer.
+    bool TryEvade(PlayerController p, float dist, Vector3 dirToPlayer)
+    {
+        if (p == null || seenAttack == p.AttackSerial) return false;
+        seenAttack = p.AttackSerial; // one decision per swing
+        if ((type != EnemyType.Grunt && type != EnemyType.Stalker) || elite || trainingDummy || p.Focus != this || dist > 4.5f || evadeCooldown > 0f || freezeTimer > 0f) return false;
+        if (Random.value > (type == EnemyType.Stalker ? 0.35f : 0.18f) + 0.04f * tier) return false;
+        evadeCooldown = Random.Range(3f, 5f);
+        evadeDir = (Vector3.Cross(Vector3.up, dirToPlayer) * strafeSign - dirToPlayer * 0.35f).normalized;
+        state = State.Evade; stateTimer = 0.28f;
+        SFX.Play(SFX.S.Swing, 0.25f, 1.4f);
+        return true;
+    }
+
+    int MeleeAttackers()
+    {
+        int n = 0;
+        foreach (var o in All)
+            if (o != this && o.type != EnemyType.Caster && o.type != EnemyType.Totem && (o.state == State.Windup || o.state == State.Charging)) n++;
+        return n;
     }
 
     Attack? ChooseAttack(float dist)
@@ -495,6 +578,7 @@ public class Enemy : MonoBehaviour
     void BeginWindup(Attack a)
     {
         nextAttack = a;
+        lunging = false;
         state = State.Windup;
         float w = windup * (phase2 ? 0.8f : 1f);
         switch (a)
@@ -522,6 +606,7 @@ public class Enemy : MonoBehaviour
 
     void Strike(PlayerController p, float dist, Vector3 dirToPlayer, bool alive)
     {
+        if (type != EnemyType.Caster) { statStrikes++; if (alive && dist <= range + 0.8f) statLanded++; }
         var A = GameAssets.I;
         switch (nextAttack)
         {
@@ -530,7 +615,16 @@ public class Enemy : MonoBehaviour
                 SFX.Play(SFX.S.Swing, type == EnemyType.Boss ? 0.8f : 0.4f, type == EnemyType.Boss ? 0.6f : 1f);
                 if (alive && dist <= range + 0.8f && Vector3.Angle(transform.forward, dirToPlayer) < 75f)
                     p.ReceiveAttack(transform.position, this, damage, IsLight ? 5f : 10f);
-                state = State.Recover; stateTimer = type == EnemyType.Stalker ? 0.35f : 0.5f;
+                if (type != EnemyType.Caster && !trainingDummy && followUps < (tier >= 3 ? 2 : 1) && dist < range + 2.5f && Random.value < (type == EnemyType.Boss ? 0.35f : 0.25f + 0.07f * tier))
+                {
+                    followUps++;
+                    BeginWindup(Attack.Swipe);
+                    stateTimer = Mathf.Max(0.34f, stateTimer * 0.65f);
+                    model?.Play("Attack", 0.08f, stateTimer);
+                    break;
+                }
+                followUps = 0;
+                state = State.Recover; stateTimer = type == EnemyType.Stalker ? 0.25f : 0.35f;
                 break;
 
             case Attack.Slam:
@@ -637,6 +731,8 @@ public class Enemy : MonoBehaviour
     {
         if (model != null)
         {
+            flinch = Mathf.Lerp(flinch, 0f, 1f - Mathf.Exp(-7f * dt));
+            rig.visual.localRotation = Quaternion.AngleAxis(flinch, flinchAxis);
             if (state == State.Chase || state == State.Charging || state == State.Spawning)
                 model.Locomotion(state == State.Charging ? 1f : Mathf.Clamp01(moveSpeed / Mathf.Max(0.1f, speed)));
             TintRenderers();
@@ -663,8 +759,8 @@ public class Enemy : MonoBehaviour
                    : bossKind == 4 ? new Color(1.15f, 1.08f, 0.95f)  // Aurelion: a touch of divine glow
                    : Color.white;
         if (freezeTimer > 0f) tint = new Color(0.55f, 0.8f, 1.2f);
-        if (state == State.Windup) tint = Color.Lerp(tint, new Color(1.6f, 0.5f, 0.3f), 0.5f + 0.5f * Mathf.Sin(Time.time * 30f));
-        tint = Color.Lerp(tint, new Color(3f, 3f, 3f), flash);
+        if (state == State.Windup) tint = Color.Lerp(tint, new Color(1.5f, 0.62f, 0.42f), 0.35f + 0.25f * Mathf.Sin(Time.time * 12f));
+        tint = Color.Lerp(tint, new Color(1.5f, 1.35f, 1.25f), flash * 0.7f); // a glint, not a white-out
         foreach (var r in rig.renderers)
         {
             if (r == null) continue;
@@ -694,11 +790,16 @@ public class Enemy : MonoBehaviour
         if (dir.sqrMagnitude > 0.001f) knock = dir.normalized * info.knockback * (1f - knockResist);
         FX.Shards(transform.position + Vector3.up * scale * 1.2f, GameAssets.I.shard, 4, 4f, 0.07f);
         if (type == EnemyType.Totem) { knock = Vector3.zero; return; }
+        if (dir.sqrMagnitude > 0.001f)
+        {
+            flinchAxis = transform.InverseTransformDirection(Vector3.Cross(Vector3.up, dir.normalized));
+            flinch = (info.heavy ? 17f : 8f) * (type == EnemyType.Boss ? 0.35f : type == EnemyType.Brute ? 0.6f : 1f);
+        }
 
         poise += info.amount * (info.heavy ? 1.6f : 1f);
         if (info.fromPlayer && state != State.Stunned && state != State.Executed && state != State.Spawning)
         {
-            stun += info.amount * (info.heavy ? 1.6f : 1f);
+            stun += info.amount * (info.heavy ? 1.6f : 1f) * (info.stunScale > 0f ? info.stunScale : 1f);
             stunDecayDelay = 2.5f;
             if (stun >= stunMax && !health.IsDead)
             {
@@ -708,12 +809,26 @@ public class Enemy : MonoBehaviour
                 model?.Play("Stunned", 0.15f);
                 FX.Ring(transform.position, GameAssets.I.shockwave, 2f * scale, 0.4f);
                 SFX.Play(SFX.S.Parry, 0.6f, 0.6f);
-                GameManager.I?.ShowMessage("STUNNED!  [V] EXECUTE", 1.2f);
+                GameManager.I?.ShowMessage("STUNNED  -  [V] EXECUTE", 1.2f);
                 return;
             }
         }
         if (state == State.Stunned || state == State.Executed) return;
-        if (IsLight) { if (info.heavy || staggerImmune <= 0f) Stagger(info.heavy ? 0.6f : 0.3f, true); }
+        if (IsLight)
+        {
+            if (info.heavy) Stagger(0.6f, true);
+            else if (staggerImmune <= 0f)
+            {
+                comboPressure = 2.2f;
+                if (++lightStaggers <= 2) Stagger(0.28f, true);
+                else if (!health.IsDead && type != EnemyType.Caster && !trainingDummy && state != State.Windup && state != State.Charging)
+                {
+                    // two light hits in a row are enough: the third is shrugged off and answered
+                    lightStaggers = 0; staggerImmune = 1.8f; poise = 0f;
+                    BeginWindup(Attack.Swipe);
+                }
+            }
+        }
         else if (poise >= poiseMax) Stagger(type == EnemyType.Boss ? 1.3f : 0.8f, true);
 
         if (type == EnemyType.Boss && !phase2 && health.Fraction <= 0.5f && !health.IsDead)
@@ -802,6 +917,7 @@ public class Enemy : MonoBehaviour
         float t = 0f;
         if (model != null)
         {
+            rig.visual.localRotation = Quaternion.identity;
             model.Play("Death", 0.1f);
             yield return new WaitForSeconds(type == EnemyType.Boss ? 3.5f : 2.4f);
             while (t < 1f)

@@ -350,6 +350,7 @@ public partial class GameManager
     {
         d.score = score; d.kills = kills; d.time = runTime;
         d.bonusHealth = PlayerController.bonusHealth; d.bonusDamage = PlayerController.bonusDamage; d.chests = EmberChest.opened;
+        Upgrades.Store(d);
     }
 
     // Snapshot of the exact moment: place, health, quest progress, and every enemy still standing.
@@ -397,6 +398,7 @@ public partial class GameManager
         var d = SaveGame.Current;
         score = d.score; kills = d.kills; runTime = d.time;
         PlayerController.bonusHealth = d.bonusHealth; PlayerController.bonusDamage = d.bonusDamage; EmberChest.opened = d.chests;
+        Upgrades.Load(d);
         switch (d.stage)
         {
             case "run": phase = Phase.Countdown; countdown = 99f; resume = d; break;
@@ -406,10 +408,26 @@ public partial class GameManager
         }
     }
 
+    // The realms grew in save version 2, so places stored by older saves may now be inside a wall.
+    // Keeps all progress, but continues from the last battlefield that was cleared (or the start of the realm).
+    static void MoveIntoNewWorld(SaveData d)
+    {
+        d.version = SaveData.Latest;
+        if (d.bossArena) return; // the boss arenas have not changed
+        bool first = d.wave <= 0 || MapBuilder.Zones.Count == 0;
+        d.pos = first ? MapBuilder.StartPos : MapBuilder.Zones[Mathf.Min(d.wave, MapBuilder.Zones.Count) - 1].center;
+        if (first) d.yaw = MapBuilder.StartYaw;
+        d.fighting = d.inZone = d.questStarted = false;
+        d.enemies.Clear(); d.pending.Clear();
+        d.missionT = d.hold = 0f;
+        if (AutoTest.Enabled) Debug.Log($"[Save] old save moved to {d.pos}");
+    }
+
     void ApplyResume()
     {
         var d = resume; resume = null;
         var p = PlayerController.I;
+        if (d.version < SaveData.Latest) MoveIntoNewWorld(d);
         startWave = d.wave;
         waveIndex = d.wave - 1;
         NextWave();

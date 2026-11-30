@@ -8,6 +8,7 @@ public struct DamageInfo
     public float knockback;
     public bool heavy;
     public bool fromPlayer;
+    public float stunScale; // how much of the hit counts toward the stun meter (0 = all of it)
 }
 
 public class Health : MonoBehaviour

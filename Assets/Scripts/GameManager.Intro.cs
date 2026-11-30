@@ -61,7 +61,7 @@ public partial class GameManager
             introLookFrom = introLookTo = at + Vector3.up * 1.75f;
             ThirdPersonCamera.cineFov = 46f; ThirdPersonCamera.cineKey = 5f;
             introShotLen = 1f;
-            FX.shake = 1f;
+            FX.Shake(1f);
             SFX.Play(SFX.S.Boom, 1f, 0.55f, 0f);
             SFX.Play(SFX.S.Thunder, 0.7f, 0.8f, 0f);
             SFX.Play(SFX.S.HeavyHit, 0.8f, 0.6f, 0f);
@@ -94,6 +94,24 @@ public partial class GameManager
         SFX.Play(SFX.S.SwingHeavy, 0.6f, 0.8f);
     }
 
+    // AutoTest -flow: intro, title, menu, play, pause, resume, the way a player gets there. No fighting.
+    public System.Collections.IEnumerator BotFlow()
+    {
+        Debug.Log("[Flow] intro"); StartIntro();
+        yield return new WaitForSecondsRealtime(2f);
+        Debug.Log("[Flow] title"); ShowIntroShot(Story.Opening.Length);
+        yield return new WaitForSecondsRealtime(4f);
+        Debug.Log("[Flow] menu"); EndIntro();
+        yield return new WaitForSecondsRealtime(4f);
+        Debug.Log("[Flow] play"); storyMode = false; ConfirmSelect();
+        yield return new WaitForSecondsRealtime(14f);
+        Debug.Log("[Flow] pause"); SetPaused(true);
+        yield return new WaitForSecondsRealtime(3f);
+        Debug.Log("[Flow] resume"); SetPaused(false);
+        yield return new WaitForSecondsRealtime(6f);
+        Debug.Log("[Flow] done"); Application.Quit();
+    }
+
     // Pale forged-metal letters over a faint ember glow.
     static void TitleText(Rect r, GUIStyle s, float a)
     {
@@ -122,7 +140,7 @@ public partial class GameManager
             float a = Mathf.Clamp01((t - 0.5f) / 1.2f) * Mathf.Clamp01((CardTime - t) / 0.8f);
             Embers(w, h, 60, 0.9f * a);
             var name = new GUIStyle(big) { font = titleFont, fontSize = 54, fontStyle = FontStyle.Normal };
-            Glow(new Rect(0, h * 0.5f - 60, w, 80), "ASHBORN  STUDIO", name, new Color(0.96f, 0.87f, 0.74f, a), 0.5f * a);
+            Glow(new Rect(0, h * 0.5f - 60, w, 80), "PRATEEK  STUDIO", name, new Color(0.96f, 0.87f, 0.74f, a), 0.5f * a);
             float line = 360f * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.8f) / 1.6f));
             Box(new Rect((w - line) * 0.5f, h * 0.5f + 26, line, 2), new Color(1f, 0.5f, 0.18f, 0.8f * a));
             Shadowed(new Rect(0, h * 0.5f + 38, w, 34), "P R E S E N T S", center, new Color(1f, 0.9f, 0.78f, 0.85f * a));

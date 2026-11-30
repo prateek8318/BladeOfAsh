@@ -4,7 +4,7 @@ using UnityEngine;
 
 // The playable hero. Hero (Kael / Ysra / Gorrun) and weapon (Ashbrand / Emberfangs / Thunderjaw) are swappable.
 // Controls: WASD move, Shift sprint, Space dodge-roll, LMB light combo, RMB heavy, F (hold) block (tap = parry),
-// E throw / recall javelin, R ultimate, 1/2/3 or Q switch weapon, C jump, walk into a pegged wall to climb.
+// T throw / recall the equipped weapon (bare fists meanwhile), E throw / recall javelin, R ultimate, 1/2/3 or Q switch weapon, C jump, walk into a pegged wall to climb.
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController : MonoBehaviour
 {
@@ -66,6 +66,17 @@ public class PlayerController : MonoBehaviour
     float blockStart;
     bool spearInHand = true;
     Spear thrown;
+    ThrownWeapon flying;      // the equipped weapon, while it is out of the hero's hands
+    Ashward ward;
+    Enemy focus;              // who the current attack is aimed at
+    Vector3 wishDir;          // where the player is steering
+    int punchStep;
+    public bool Attacking => attacking;
+    public Enemy Focus => attacking ? focus : null;
+    public int AttackSerial { get; private set; } // goes up with every attack, so enemies can react once to each
+    float hurtGrace;          // right after being knocked out of a move, the next hits can't interrupt again
+    public bool WeaponInHand => flying == null;
+    public Vector3 HandRPosition => rig != null ? rig.handR.position : transform.position + Vector3.up * 1.2f;
     float walkCycle;
     bool dead;
     float moveAmount;
@@ -108,6 +119,8 @@ public class PlayerController : MonoBehaviour
     {
         Hero = HeroDef.All[Mathf.Clamp(index, 0, HeroDef.All.Length - 1)];
         var A = GameAssets.I;
+        ReclaimWeapon();
+        if (ward != null) Destroy(ward.gameObject);
         if (rig != null && rig.visual != null) { rig.visual.name = "OldVisual"; Destroy(rig.visual.gameObject); }
         if (model != null) { Destroy(model.gameObject); model = null; }
         trails.Clear();
@@ -154,6 +167,8 @@ public class PlayerController : MonoBehaviour
         spearVisual = BuildSpearMesh(rig.handL, A.heroArmor, A.spear);
         spearVisual.gameObject.SetActive(spearInHand);
 
+        ward = Ashward.Create(transform, Hero.scale, glow);
+
         health.SetMax(Hero.maxHealth + bonusHealth);
         health.damageTakenMultiplier = Hero.damageTaken;
         runSpeed = Hero.runSpeed;
@@ -172,11 +187,9 @@ public class PlayerController : MonoBehaviour
 
     void SetWeapon(int i, bool flourish)
     {
+        if (Mathf.Clamp(i, 0, 2) != (int)Weapon) ReclaimWeapon(); // switching calls the thrown one straight back
         Weapon = (WeaponKind)Mathf.Clamp(i, 0, 2);
-        swordGO.gameObject.SetActive(Weapon == WeaponKind.Ashbrand);
-        fangR.gameObject.SetActive(Weapon == WeaponKind.Emberfangs);
-        fangL.gameObject.SetActive(Weapon == WeaponKind.Emberfangs);
-        maulGO.gameObject.SetActive(Weapon == WeaponKind.Thunderjaw);
+        ShowWeapon();
         spearVisual.gameObject.SetActive(spearInHand && Weapon != WeaponKind.Emberfangs);
         lightStep = 0;
         if (flourish)
@@ -187,6 +200,24 @@ public class PlayerController : MonoBehaviour
             SFX.Play(SFX.S.Throw, 0.5f, 1.4f);
             GameManager.I?.ShowWeapon(WeaponDef.All[(int)Weapon].name);
         }
+    }
+
+    void ShowWeapon()
+    {
+        bool held = WeaponInHand;
+        swordGO.gameObject.SetActive(held && Weapon == WeaponKind.Ashbrand);
+        fangR.gameObject.SetActive(held && Weapon == WeaponKind.Emberfangs);
+        fangL.gameObject.SetActive(held && Weapon == WeaponKind.Emberfangs);
+        maulGO.gameObject.SetActive(held && Weapon == WeaponKind.Thunderjaw);
+    }
+
+    // Back in hand at once, wherever it is (switching weapon, executions, teleports, rising again).
+    void ReclaimWeapon()
+    {
+        if (flying == null) return;
+        Destroy(flying.gameObject);
+        flying = null;
+        if (swordGO != null && climb == null) ShowWeapon();
     }
 
     public static Transform BuildSpearMesh(Transform parent, Material shaft, Material tip)
@@ -232,6 +263,8 @@ public class PlayerController : MonoBehaviour
         Vector3 moveDir = cam != null ? (cam.FlatForward * input.z + cam.FlatRight * input.x) : input;
         if (autoMoveWorld.sqrMagnitude > 0.01f) { moveDir = autoMoveWorld; autoMoveWorld = Vector3.zero; if (climb != null) input = Vector3.forward; }
 
+        wishDir = moveDir;
+
         if (climb != null) { UpdateClimb(input, dt); return; }
         if (TryStartClimb(moveDir)) return;
         if (Input.GetKeyDown(KeyCode.C) && cc.isGrounded && !attacking && !blocking && dodgeTimer <= 0f)
@@ -240,7 +273,7 @@ public class PlayerController : MonoBehaviour
             SFX.Play(SFX.S.Swing, 0.3f, 1.3f);
         }
 
-        bool wantBlock = Input.GetKey(KeyCode.F) && dodgeTimer <= 0f && !attacking;
+        bool wantBlock = (Input.GetKey(KeyCode.F) || autoBlock) && dodgeTimer <= 0f && !attacking;
         if (wantBlock && !blocking) blockStart = Time.time;
         blocking = wantBlock;
 
@@ -257,6 +290,11 @@ public class PlayerController : MonoBehaviour
             {
                 if (spearInHand) StartCoroutine(ThrowSpear());
                 else if (thrown != null) thrown.Recall(this);
+            }
+            if (Input.GetKeyDown(KeyCode.T))
+            {
+                if (!WeaponInHand) flying.Recall();
+                else if (!attacking) StartCoroutine(ThrowWeapon());
             }
             if (Input.GetKeyDown(KeyCode.R) && rage >= maxRage && !UltActive) StartCoroutine(Ultimate());
             if ((Input.GetKeyDown(KeyCode.V) || Input.GetMouseButtonDown(2)) && !attacking) TryExecute();
@@ -300,10 +338,11 @@ public class PlayerController : MonoBehaviour
             if (attacking && !spinning) speed *= 0.2f;
             if (spinning) speed *= 0.85f;
             if (blocking) speed *= 0.35f;
-            horizontal = moveDir * speed + transform.forward * attackMoveForward;
+            horizontal = moveDir * speed + transform.forward * Lunge();
 
             Vector3 face = Vector3.zero;
-            if ((attacking || blocking) && !spinning && cam != null) face = cam.FlatForward;
+            if (attacking && !spinning && focus != null && !focus.health.IsDead) { face = focus.transform.position - transform.position; face.y = 0; }
+            else if ((attacking || blocking) && !spinning && cam != null) face = cam.FlatForward;
             else if (moveDir.sqrMagnitude > 0.01f && !spinning) face = moveDir;
             if (face != Vector3.zero)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face), dt * (attacking ? 20f : 12f));
@@ -316,6 +355,33 @@ public class PlayerController : MonoBehaviour
 
         moveAmount = Mathf.Lerp(moveAmount, (dodgeTimer > 0f || (attacking && !spinning)) ? 0f : new Vector3(horizontal.x, 0, horizontal.z).magnitude / sprintSpeed, dt * 10f);
         AnimatePose();
+    }
+
+    // Picks the enemy an attack is meant for: near, and where the player is steering (or looking).
+    void Aim(float range)
+    {
+        AttackSerial++;
+        focus = null;
+        var want = wishDir.sqrMagnitude > 0.1f ? wishDir : cam != null ? cam.FlatForward : transform.forward;
+        float best = float.MaxValue;
+        foreach (var e in Enemy.All)
+        {
+            if (e == null || e.health.IsDead) continue;
+            var to = e.transform.position - transform.position; to.y = 0;
+            float dist = to.magnitude - e.Scale * 0.5f, angle = Vector3.Angle(want, to);
+            if (dist > range || (angle > 65f && dist > 1.8f)) continue;
+            float score = dist + angle * 0.04f;
+            if (score < best) { best = score; focus = e; }
+        }
+    }
+
+    // Attacks step in just far enough to reach their target, and stop short of walking into it.
+    float Lunge()
+    {
+        if (attackMoveForward <= 0f || focus == null || focus.health.IsDead) return attackMoveForward;
+        var to = focus.transform.position - transform.position; to.y = 0;
+        float gap = to.magnitude - focus.Scale * 0.5f - 1.3f;
+        return gap <= 0f ? 0f : attackMoveForward * Mathf.Clamp(gap * 0.9f, 0.5f, 2.6f);
     }
 
     void StartDodge(Vector3 moveDir)
@@ -390,7 +456,7 @@ public class PlayerController : MonoBehaviour
 
         foreach (var kv in trails)
             foreach (var t in kv.Value)
-                if (t != null) t.emitting = attacking && kv.Key == Weapon;
+                if (t != null) t.emitting = attacking && WeaponInHand && kv.Key == Weapon;
 
         if (spinning) rig.visual.localRotation = Quaternion.Euler(0, Time.time * 1080f, 0);
 
@@ -411,6 +477,14 @@ public class PlayerController : MonoBehaviour
     {
         attacking = true;
         statLight++;
+        Aim(5.5f);
+        if (!WeaponInHand)
+        {
+            yield return Punch();
+            attackMoveForward = 0f;
+            attacking = false;
+            yield break;
+        }
         Anim("Attack" + (lightStep % 3 + 1));
         switch (Weapon)
         {
@@ -420,6 +494,25 @@ public class PlayerController : MonoBehaviour
         }
         attackMoveForward = 0f;
         attacking = false;
+    }
+
+    // Bare hands while the weapon is away: quick jabs, then a hook that knocks enemies back.
+    IEnumerator Punch()
+    {
+        int step = punchStep;
+        punchStep = (punchStep + 1) % 3;
+        Anim("Attack" + (step + 1));
+        bool hook = step == 2;
+        SetPose(new Vector3(-40, 40, 0), new Vector3(0, 0, 0), new Vector3(-60, -20, 0), new Vector3(0, step == 1 ? -25 : 25, 0), 26f);
+        yield return Wait(hook ? 0.16f : 0.09f);
+        SetPose(new Vector3(-90, -15, 0), new Vector3(0, 0, 0), new Vector3(-30, 10, 0), new Vector3(8, step == 1 ? 25 : -25, 0), 50f);
+        attackMoveForward = hook ? 7f : 5f;
+        SFX.Play(SFX.S.Swing, 0.35f, 1.5f);
+        yield return Wait(0.04f);
+        Hit(2.1f, 110f, hook ? 18f : 9f, hook ? 10f : 2.5f, hook);
+        attackMoveForward = 0f;
+        yield return Wait(hook ? 0.26f : 0.12f);
+        lightResetTimer = 0.5f;
     }
 
     IEnumerator SwordCombo()
@@ -453,6 +546,14 @@ public class PlayerController : MonoBehaviour
             yield return Wait(0.06f);
             Hit(3.2f, 100f, 30f, 10f, true);
             FX.Shards(transform.position + transform.forward * 2.2f, GameAssets.I.shard, 6, 5f);
+            if (Upgrades.Perk((int)WeaponKind.Ashbrand)) // Cinder Wave
+            {
+                var burst = transform.position + transform.forward * 2f;
+                FX.Ring(burst, GameAssets.I.fire, 4.2f, 0.35f);
+                FX.Shards(burst + Vector3.up * 0.5f, GameAssets.I.fire, 14, 7f, 0.1f);
+                SFX.Play(SFX.S.Boom, 0.4f, 1.3f);
+                Hit(4.2f, 360f, 16f, 6f, false, burst, true);
+            }
         }
         attackMoveForward = 0f;
         yield return Wait(step == 2 ? 0.3f : 0.16f);
@@ -528,6 +629,7 @@ public class PlayerController : MonoBehaviour
             FX.Shards(p, GameAssets.I.shard, 10, 7f, 0.14f);
             SFX.Play(SFX.S.Zap, 0.7f);
             Hit(3.6f, 360f, 50f, 16f, true, p);
+            if (Upgrades.Perk((int)WeaponKind.Thunderjaw)) ChainLightning(p, 3, 8f, 18f); // Stormbite
             attackMoveForward = 0f;
             yield return Wait(0.42f);
         }
@@ -537,6 +639,7 @@ public class PlayerController : MonoBehaviour
     public void Teleport(Vector3 pos, float yaw)
     {
         EndClimb();
+        ReclaimWeapon();
         velocity = Vector3.zero;
         cc.enabled = false;
         transform.position = pos + Vector3.up * 0.1f;
@@ -548,7 +651,7 @@ public class PlayerController : MonoBehaviour
 
     // Used by AutoTest (-autotest) to drive the hero without a human.
     [System.NonSerialized] public Vector3 autoMoveWorld; // AutoTest: world-space move for this frame
-    [System.NonSerialized] public bool autoSprint;
+    [System.NonSerialized] public bool autoSprint, autoBlock;
     public void AutoAction(int kind)
     {
         if (dead || dodgeTimer > 0f || attacking) return;
@@ -560,13 +663,16 @@ public class PlayerController : MonoBehaviour
             case 3: if (rage >= maxRage && !UltActive) StartCoroutine(Ultimate()); break;
             case 4: SetWeapon(((int)Weapon + 1) % 3, true); break;
             case 5: TryExecute(); break;
+            case 6: if (!WeaponInHand) flying.Recall(); else StartCoroutine(ThrowWeapon()); break;
         }
     }
 
     IEnumerator Heavy()
     {
         attacking = true;
+        if (!WeaponInHand) { flying.Recall(); attacking = false; yield break; } // a heavy blow needs the weapon: call it home
         statHeavies++;
+        Aim(6.5f);
         Anim(Weapon == WeaponKind.Emberfangs ? "Spin" : "Heavy");
         switch (Weapon)
         {
@@ -668,7 +774,7 @@ public class PlayerController : MonoBehaviour
             hit.Add(best);
             var to = best.transform.position + Vector3.up * 1.2f * best.transform.lossyScale.y;
             LightningBolt.Create(cur, to, GameAssets.I.lightning, 0.18f, 0.25f);
-            float dmg = damage * OutgoingMul;
+            float dmg = damage * OutgoingMul * Upgrades.WeaponMul(WeaponKind.Thunderjaw);
             if (best.health.TakeDamage(new DamageInfo { amount = dmg, source = cur, knockback = 4f, heavy = true, fromPlayer = true })) RegisterHit(dmg);
             best.Stagger(0.7f, true);
             cur = to;
@@ -687,19 +793,7 @@ public class PlayerController : MonoBehaviour
         yield return new WaitForSeconds(0.04f);
 
         Vector3 start = rig.handL.position + Vector3.up * 0.3f;
-        Vector3 aim = start + transform.forward * 60f;
-        if (cam != null)
-        {
-            var ray = new Ray(cam.transform.position, cam.transform.forward);
-            aim = ray.origin + ray.direction * 80f;
-            var hits = Physics.RaycastAll(ray, 80f, ~0, QueryTriggerInteraction.Ignore);
-            float best = float.MaxValue;
-            foreach (var h in hits)
-            {
-                if (h.collider.GetComponentInParent<PlayerController>() != null) continue;
-                if (h.distance < best) { best = h.distance; aim = h.point; }
-            }
-        }
+        Vector3 aim = AimPoint(start);
         var go = new GameObject("ThrownSpear");
         go.transform.position = start;
         go.transform.rotation = Quaternion.LookRotation((aim - start).normalized);
@@ -712,6 +806,95 @@ public class PlayerController : MonoBehaviour
         SFX.Play(SFX.S.Throw, 0.8f);
         yield return new WaitForSeconds(0.2f);
         attacking = false;
+    }
+
+    // What the camera is pointing at; an enemy close to the line of sight wins, so throws feel fair.
+    Vector3 AimPoint(Vector3 start)
+    {
+        Vector3 aim = start + transform.forward * 60f;
+        if (cam == null) return aim;
+        var ray = new Ray(cam.transform.position, cam.transform.forward);
+        aim = ray.origin + ray.direction * 80f;
+        float best = float.MaxValue;
+        foreach (var h in Physics.RaycastAll(ray, 80f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+        {
+            if (h.collider.GetComponentInParent<PlayerController>() != null) continue;
+            if (Vector3.Dot(h.point - transform.position, ray.direction) < 0.5f) continue; // between the camera and the hero
+            if (h.distance < best) { best = h.distance; aim = h.point; }
+        }
+        float nearest = 7f; // degrees
+        foreach (var e in Enemy.All)
+        {
+            if (e == null || e.health.IsDead) continue;
+            var chest = e.transform.position + Vector3.up * 1.1f * e.Scale;
+            float angle = Vector3.Angle(ray.direction, chest - ray.origin);
+            if (angle > nearest || Vector3.Distance(chest, start) > 40f) continue;
+            if (Physics.Linecast(start, chest, out var block, ~(1 << 2), QueryTriggerInteraction.Ignore)
+                && block.collider.GetComponentInParent<Enemy>() == null && block.collider.GetComponentInParent<PlayerController>() == null) continue; // behind a wall
+            nearest = angle; aim = chest;
+        }
+        return aim;
+    }
+
+    IEnumerator ThrowWeapon()
+    {
+        attacking = true;
+        focus = null; // aimed with the camera, not at the nearest enemy
+        Anim("Throw");
+        SetPose(new Vector3(-165, 0, 25), new Vector3(0, 0, 0), new Vector3(-50, 0, -25), new Vector3(-10, 35, 0), 20f);
+        yield return new WaitForSeconds(0.2f);
+        SetPose(new Vector3(-60, -20, 0), new Vector3(70, 0, 0), new Vector3(10, 0, -20), new Vector3(16, -25, 0), 45f);
+        yield return new WaitForSeconds(0.05f);
+
+        var start = rig.handR.position + Vector3.up * 0.2f;
+        var dir = (AimPoint(start) - start).normalized;
+        var go = new GameObject("ThrownWeapon");
+        go.transform.position = start;
+        var spin = new GameObject("Spin").transform;
+        spin.SetParent(go.transform, false);
+        void Copy(Transform weapon, Vector3 offset, float yaw)
+        {
+            var c = Instantiate(weapon.gameObject).transform;
+            foreach (var t in c.GetComponentsInChildren<TrailRenderer>()) DestroyImmediate(t);
+            var size = weapon.lossyScale;
+            c.SetParent(spin, false);
+            c.localScale = size;
+            c.localRotation = Quaternion.Euler(0, yaw, 0);
+            c.localPosition = c.localRotation * offset;
+            c.gameObject.SetActive(true);
+        }
+        switch (Weapon) // offsets put the balance point in the middle of the spin
+        {
+            case WeaponKind.Emberfangs: Copy(fangR, new Vector3(0, 0, 0.1f), 0f); Copy(fangL, new Vector3(0, 0, 0.1f), 180f); break;
+            case WeaponKind.Thunderjaw: Copy(maulGO, new Vector3(0, 0, -0.8f), 0f); break;
+            default: Copy(swordGO, new Vector3(0, 0, -0.7f), 0f); break;
+        }
+        var tip = new GameObject("Trail").transform;
+        tip.SetParent(spin, false);
+        tip.localPosition = new Vector3(0, 0, 0.7f);
+        CharacterBuilder.Trail(tip, spin, WeaponDef.All[(int)Weapon].trailColor, 0.35f).emitting = true;
+        flying = go.AddComponent<ThrownWeapon>();
+        flying.Launch(this, Weapon, dir, spin);
+        ShowWeapon();
+        punchStep = 0;
+        if (AutoTest.Enabled) Debug.Log($"[Throw] {Weapon} thrown");
+        FX.Shake(0.15f);
+        SFX.Play(SFX.S.SwingHeavy, 0.8f, 1.1f);
+        yield return new WaitForSeconds(0.18f);
+        attacking = false;
+    }
+
+    public void CatchWeapon()
+    {
+        if (flying == null) return;
+        if (AutoTest.Enabled) Debug.Log($"[Throw] {Weapon} caught");
+        ReclaimWeapon();
+        knock -= transform.forward * 2.5f; // the weight of it rocks the hero back
+        ThirdPersonCamera.kick = Mathf.Max(ThirdPersonCamera.kick, 2.5f);
+        FX.Shake(0.35f);
+        FX.Shards(HandRPosition, GameAssets.I.blade, 8, 3f, 0.07f);
+        SFX.Play(SFX.S.HeavyHit, 0.55f, 1.5f);
+        SFX.Play(SFX.S.Parry, 0.3f, 0.8f);
     }
 
     public Vector3 HandLPosition => rig != null ? rig.handL.position : transform.position + Vector3.up * 1.2f;
@@ -752,7 +935,8 @@ public class PlayerController : MonoBehaviour
     IEnumerator Execute(Enemy e)
     {
         if (!e.BeginExecuted()) yield break;
-        executing = true; attacking = true;
+        ReclaimWeapon();
+        executing = true; attacking = true; focus = null;
         health.invulnerable = true;
         statExecutions++;
         Anim("Execute");
@@ -911,7 +1095,7 @@ public class PlayerController : MonoBehaviour
     // Returns number of enemies hit.
     public int Hit(float range, float arc, float damage, float knockback, bool heavy, Vector3? centerOverride = null, bool quiet = false)
     {
-        damage *= OutgoingMul;
+        damage *= OutgoingMul * (WeaponInHand ? Upgrades.WeaponMul(Weapon) : 1f);
         Vector3 center = centerOverride ?? (transform.position + transform.forward * (range * 0.45f));
         center.y = transform.position.y + 1f;
         var cols = Physics.OverlapSphere(center, range, ~0, QueryTriggerInteraction.Ignore);
@@ -925,13 +1109,24 @@ public class PlayerController : MonoBehaviour
             var to = e.transform.position - transform.position; to.y = 0;
             if (arc < 360f && to.sqrMagnitude > 1f && Vector3.Angle(transform.forward, to) > arc * 0.5f) continue;
             var info = new DamageInfo { amount = damage, source = transform.position, knockback = knockback, heavy = heavy, fromPlayer = true };
-            if (e.health.TakeDamage(info)) { count++; RegisterHit(damage); }
+            if (e.health.TakeDamage(info))
+            {
+                count++; RegisterHit(damage);
+                // sparks fly where the blow lands, not from the middle of the body
+                if (!quiet) FX.Shards(e.transform.position + Vector3.up * 1.2f * e.Scale - to.normalized * 0.45f * e.Scale,
+                    !WeaponInHand ? GameAssets.I.shard : Weapon == WeaponKind.Thunderjaw ? GameAssets.I.lightning : Weapon == WeaponKind.Emberfangs ? GameAssets.I.fang : GameAssets.I.blade, heavy ? 12 : 5, 5f, 0.06f);
+            }
         }
         if (count > 0 && !quiet)
         {
-            FX.HitStop(heavy ? 0.08f : 0.04f);
-            FX.Shake(heavy ? 0.5f : 0.2f);
-            SFX.Play(heavy ? SFX.S.HeavyHit : SFX.S.Hit, heavy ? 0.9f : 0.7f);
+            // the heavier the weapon, the longer the world holds its breath
+            float weight = !WeaponInHand ? 0.7f : Weapon == WeaponKind.Thunderjaw ? 1.6f : Weapon == WeaponKind.Emberfangs ? 0.65f : 1f;
+            FX.HitStop((heavy ? 0.09f : 0.05f) * weight);
+            FX.Shake((heavy ? 0.45f : 0.18f) * weight);
+            ThirdPersonCamera.kick = Mathf.Max(ThirdPersonCamera.kick, (heavy ? 2.6f : 0.9f) * weight);
+            SFX.Play(heavy ? SFX.S.HeavyHit : SFX.S.Hit, heavy ? 0.9f : 0.7f, weight > 1f ? 0.75f : weight < 1f ? 1.15f : 1f);
+            if (heavy && weight > 1f) SFX.Play(SFX.S.Boom, 0.35f, 1.2f);
+            if (WeaponInHand && Weapon == WeaponKind.Emberfangs && Upgrades.Perk((int)WeaponKind.Emberfangs)) health.Heal(1.2f * count); // Bloodwarmth
         }
         return count;
     }
@@ -973,7 +1168,7 @@ public class PlayerController : MonoBehaviour
         var toSrc = source - transform.position; toSrc.y = 0;
         if (!unblockable && blocking && Vector3.Angle(transform.forward, toSrc) < 75f)
         {
-            if (Time.time - blockStart < 0.25f)
+            if (Time.time - blockStart < Upgrades.ParryWindow)
             {
                 if (attacker != null) attacker.Stagger(1.6f, true);
                 FX.HitStop(0.15f);
@@ -983,10 +1178,13 @@ public class PlayerController : MonoBehaviour
                 AddRage(15f);
                 if (attacker != null) GameManager.I?.ShowMessage("PARRY!", 0.8f);
                 statParries++; statBlocks++;
+                if (ward != null) ward.Bump(1f);
+                if (Upgrades.Perk(Upgrades.Shield)) StartCoroutine(Repulse());
                 return HitResult.Parried;
             }
-            damage *= 0.2f;
+            damage *= Upgrades.BlockedDamage;
             knockback *= 0.4f;
+            if (ward != null) ward.Bump(0.6f);
             AddRage(3f);
             statBlocks++;
             FX.Shards(transform.position + transform.forward + Vector3.up * 1.4f, GameAssets.I.blade, 5, 4f, 0.06f);
@@ -999,6 +1197,22 @@ public class PlayerController : MonoBehaviour
         return HitResult.Hit;
     }
 
+    // Waits a frame: the enemy being parried is still in the middle of its own attack.
+    IEnumerator Repulse()
+    {
+        yield return null;
+        FX.Ring(transform.position, GameAssets.I.shockwave, 4.5f, 0.35f);
+        SFX.Play(SFX.S.Boom, 0.6f, 1.2f);
+        Hit(4.5f, 360f, 22f, 16f, true, transform.position, true);
+    }
+
+    void LateUpdate()
+    {
+        if (ward == null || rig == null) return;
+        ward.Follow(HandLPosition, blocking && !dead && climb == null && (GameManager.I == null || GameManager.I.InputEnabled));
+        if (climb == null) spearVisual.gameObject.SetActive(spearInHand && Weapon != WeaponKind.Emberfangs && !ward.Open); // one thing at a time in the left hand
+    }
+
     void OnDamaged(DamageInfo info)
     {
         var dir = transform.position - info.source; dir.y = 0;
@@ -1006,8 +1220,9 @@ public class PlayerController : MonoBehaviour
         FX.Shake(0.4f);
         if (!blocking) SFX.Play(SFX.S.Hurt, 0.7f);
         bool immovable = UltActive && Hero.ult == UltimateKind.MoltenAegis;
-        if (!blocking && info.amount > 5f && !immovable && !spinning)
+        if (!blocking && info.amount > 5f && !immovable && !spinning && Time.time > hurtGrace)
         {
+            hurtGrace = Time.time + 1.1f; // a crowd can hurt the hero, but never hold them helpless
             StopAllCoroutines();
             attacking = false; attackMoveForward = 0f;
             SetPose(new Vector3(30, 0, 30), new Vector3(35, 0, 0), new Vector3(30, 0, -30), new Vector3(-20, 0, 0), 30f);
@@ -1103,6 +1318,7 @@ public class PlayerController : MonoBehaviour
     {
         StopAllCoroutines();
         EndClimb();
+        ReclaimWeapon();
         dead = false; attacking = false; spinning = false; queuedLight = false; executing = false; blocking = false;
         dodgeTimer = 0f; attackMoveForward = 0f; lightStep = 0; chillTimer = 0f; Combo = 0;
         velocity = Vector3.zero; knock = Vector3.zero;

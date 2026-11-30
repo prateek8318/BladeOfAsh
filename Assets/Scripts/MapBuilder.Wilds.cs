@@ -93,9 +93,9 @@ public static partial class MapBuilder
 
     static void ScatterWild(Vector3 center, float r, float clear)
     {
-        for (int i = 0; i < 700; i++)
+        for (int i = 0; i < 1100; i++)
             GrassTuft(center + Quaternion.Euler(0, N(0f, 360f), 0) * Vector3.forward * Mathf.Lerp(clear, r - 0.5f, Mathf.Sqrt(N(0f, 1f))), N(0.3f, 0.85f));
-        for (int i = 0; i < 16; i++)
+        for (int i = 0; i < 24; i++)
         {
             var p = center + Quaternion.Euler(0, N(0f, 360f), 0) * Vector3.forward * N(r * 0.82f, r - 2f);
             if (Chance(0.6f)) PlantTree(p, N(0.8f, 1.3f)); else Boulder(p, N(0.8f, 1.8f), theme.wall2);
