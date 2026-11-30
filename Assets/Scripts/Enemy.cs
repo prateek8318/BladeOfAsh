@@ -660,8 +660,7 @@ public class Enemy : MonoBehaviour
     {
         // Map tint, telegraph glow during windup, freeze tint, hit flash
         Color tint = type != EnemyType.Boss ? mapTint
-                   : bossKind == 3 ? new Color(0.72f, 0.7f, 0.68f)   // Morvain: ash-grey regent
-                   : bossKind == 4 ? new Color(1.4f, 1.12f, 0.7f)    // Aurelion: gilded god
+                   : bossKind == 4 ? new Color(1.15f, 1.08f, 0.95f)  // Aurelion: a touch of divine glow
                    : Color.white;
         if (freezeTimer > 0f) tint = new Color(0.55f, 0.8f, 1.2f);
         if (state == State.Windup) tint = Color.Lerp(tint, new Color(1.6f, 0.5f, 0.3f), 0.5f + 0.5f * Mathf.Sin(Time.time * 30f));

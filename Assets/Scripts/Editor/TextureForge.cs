@@ -7,7 +7,7 @@ using UnityEngine;
 // only regenerated when missing (delete the folder to force a rebuild).
 public static class TextureForge
 {
-    public enum Kind { Flagstone, Rock, Ground, Metal, Brushed, Ashlar, Macro }
+    public enum Kind { Flagstone, Rock, Ground, Metal, Brushed, Ashlar, Macro, Bark, RoofTile, Water, Cloud }
     const string Dir = "Assets/Materials/Textures";
     const int N = 512;
 
@@ -41,8 +41,8 @@ public static class TextureForge
                         float mortar = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(edge / 0.09f));
                         float detail = Fbm(u, v, 16, 5, seed + 3);
                         float chips = Mathf.Clamp01((Fbm(u, v, 32, 3, seed + 9) - 0.62f) * 4f);
-                        h[i] = mortar * (0.72f + 0.18f * detail) - chips * 0.12f + (cell - 0.5f) * 0.06f;
-                        col[i] = Mathf.Lerp(0.3f, 0.58f + (cell - 0.5f) * 0.18f, mortar) * (0.72f + 0.5f * detail) - chips * 0.12f;
+                        h[i] = mortar * 0.34f + detail * 0.28f - chips * 0.12f + (cell - 0.5f) * 0.06f;
+                        col[i] = Mathf.Lerp(0.4f, 0.58f + (cell - 0.5f) * 0.2f, mortar) * (0.72f + 0.5f * detail) - chips * 0.12f;
                         sm[i] = mortar * (0.45f + 0.55f * Fbm(u, v, 8, 3, seed + 5));
                         break;
                     }
@@ -63,9 +63,45 @@ public static class TextureForge
                         float detail = Fbm(u, v, 16, 5, seed + 24);
                         float pits = Mathf.Clamp01((Fbm(u, v, 64, 2, seed + 25) - 0.66f) * 4f);
                         float bevel = Mathf.Clamp01(edge / 0.03f);
-                        h[i] = joint * (0.6f + 0.25f * bevel + 0.15f * detail) - pits * 0.1f;
-                        col[i] = Mathf.Lerp(0.16f, 0.5f + (blockTone - 0.5f) * 0.22f, joint) * (0.75f + 0.45f * detail) - pits * 0.1f;
+                        h[i] = joint * (0.3f + 0.2f * bevel) + detail * 0.3f - pits * 0.12f;
+                        col[i] = Mathf.Lerp(0.34f, 0.52f + (blockTone - 0.5f) * 0.26f, joint) * (0.75f + 0.45f * detail) - pits * 0.1f;
                         sm[i] = joint * (0.4f + 0.5f * detail);
+                        break;
+                    }
+                    case Kind.Bark:
+                    {
+                        // deep furrows running along U (the length of a trunk or plank)
+                        float warp = Fbm(u, v, 4, 3, seed) * 0.08f;
+                        float ridge = ValueXY(u, Mathf.Repeat(v + warp, 1f), 3, 22, seed + 1) * 0.6f + ValueXY(u, Mathf.Repeat(v + warp, 1f), 8, 60, seed + 2) * 0.4f;
+                        h[i] = ridge * 0.8f + Fbm(u, v, 32, 2, seed + 3) * 0.2f;
+                        col[i] = 0.25f + ridge * 0.55f;
+                        sm[i] = 0.4f;
+                        break;
+                    }
+                    case Kind.RoofTile:
+                    {
+                        // overlapping slates in staggered rows
+                        const int rows = 10, cols = 8;
+                        float ry = v * rows; int row = Mathf.FloorToInt(ry);
+                        float rx = u * cols + (row & 1) * 0.5f; int c = Mathf.FloorToInt(rx);
+                        float fx = rx - c, fy = ry - row;
+                        float tone = Hash(((c % cols) + cols) % cols, row, seed);
+                        float gap = Mathf.Clamp01(Mathf.Min(fx, 1f - fx) / 0.05f) * Mathf.Clamp01(fy / 0.08f);
+                        h[i] = gap * (0.9f - fy * 0.5f);
+                        col[i] = Mathf.Lerp(0.12f, 0.42f + tone * 0.3f, gap) * (0.75f + 0.4f * Fbm(u, v, 24, 3, seed + 2));
+                        sm[i] = 0.5f * gap;
+                        break;
+                    }
+                    case Kind.Water:
+                    {
+                        float f = Fbm(u, v, 5, 4, seed);
+                        h[i] = f * 0.5f; col[i] = 0.75f + f * 0.2f; sm[i] = 1f;
+                        break;
+                    }
+                    case Kind.Cloud:
+                    {
+                        float f = Fbm(u, v, 4, 7, seed);
+                        h[i] = f; col[i] = Mathf.Clamp01((f - 0.25f) * 2f); sm[i] = 1f;
                         break;
                     }
                     case Kind.Macro:
@@ -82,8 +118,8 @@ public static class TextureForge
                         Worley(u, v, 9, seed + 4, out float f1, out float f2, out _);
                         float cracks = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((f2 - f1) / 0.05f));
                         float strata = 0.5f + 0.5f * Mathf.Sin((v * 14f + big * 3f) * Mathf.PI * 2f);
-                        h[i] = big * 0.55f + ridged * 0.3f + strata * 0.08f - (1f - cracks) * 0.25f;
-                        col[i] = (0.32f + big * 0.42f + strata * 0.06f) * Mathf.Lerp(0.45f, 1f, cracks);
+                        h[i] = big * 0.55f + ridged * 0.3f + strata * 0.08f - (1f - cracks) * 0.06f;
+                        col[i] = (0.32f + big * 0.42f + strata * 0.06f) * Mathf.Lerp(0.84f, 1f, cracks);
                         sm[i] = 0.35f + 0.65f * ridged * cracks;
                         break;
                     }

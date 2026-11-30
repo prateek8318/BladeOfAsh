@@ -34,8 +34,8 @@ public class GameAssets : MonoBehaviour
     [Header("Optional realistic hero models (Assets/Models/<Hero>/)")]
     public GameObject[] heroModels = new GameObject[3];
     public RuntimeAnimatorController[] heroControllers = new RuntimeAnimatorController[3];
-    public GameObject[] enemyModels = new GameObject[7];          // Grunt, Brute, Caster, Stalker, Boss0..2
-    public RuntimeAnimatorController[] enemyControllers = new RuntimeAnimatorController[7];
+    public GameObject[] enemyModels = new GameObject[9];          // Grunt, Brute, Caster, Stalker, Boss0..4
+    public RuntimeAnimatorController[] enemyControllers = new RuntimeAnimatorController[9];
 
     [Header("Weapons")]
     public Material blade;      // glowing fuller inlay
@@ -77,6 +77,8 @@ public class GameAssets : MonoBehaviour
     public Material stone, darkStone, arenaFloor, ashGround, rune, fire, iron;
     public Material snow, ice, frostStone, crystal, pineLeaf, bark;
     public Material obsidian, stormStone, stormRune, cloud;
+    public Material wood, roof, treeBark, water, terrain;
+    public Material leaves, needles, grass, ivy;   // alpha-cut foliage, tinted per realm by MapBuilder.Nature
     public Material sky;
     public Material[] worldMats;   // materials whose meshes get world-scaled UVs (WorldUV)
     public float[] worldTiling;    // metres per texture tile, parallel to worldMats

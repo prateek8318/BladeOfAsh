@@ -90,7 +90,7 @@ public class ThirdPersonCamera : MonoBehaviour
         if (keyLight != null) keyLight.intensity = 2.2f * titleBlend;
         var pivot = target.position + Vector3.up * Mathf.Lerp(height, 1.85f, titleBlend) + rot * Vector3.right * currentShoulder;
         float wanted = Mathf.Lerp(distance, 4.4f, titleBlend);
-        if (Physics.SphereCast(pivot, 0.3f, -(rot * Vector3.forward), out var hit, wanted, ~0, QueryTriggerInteraction.Ignore)
+        if (Physics.SphereCast(pivot, 0.3f, -(rot * Vector3.forward), out var hit, wanted, ~(1 << 2), QueryTriggerInteraction.Ignore)
             && hit.collider.GetComponentInParent<PlayerController>() == null
             && hit.collider.GetComponentInParent<Enemy>() == null)
         {

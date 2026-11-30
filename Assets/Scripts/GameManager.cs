@@ -603,6 +603,40 @@ public class GameManager : MonoBehaviour
                 e.transform.position = arenaCenter + Vector3.up * 0.2f;
                 if (cc != null) cc.enabled = true;
             }
+        if (phase == Phase.Fighting) KeepEnemiesInside();
+    }
+
+    // Casters back away from the hero; without a leash one can wedge itself in a gateway or wall
+    // where it can't be reached, and the fight would never end.
+    void KeepEnemiesInside()
+    {
+        // boss arenas (at the origin) are playable out to the 28m boundary; arenaRadius there is only the spawn ring
+        float limit = arenaCenter == Vector3.zero ? 28f : arenaRadius - 0.8f;
+        foreach (var e in Enemy.All)
+        {
+            if (e == null || e.type == EnemyType.Totem || e.health == null || e.health.IsDead) continue;
+            var off = e.transform.position - arenaCenter; off.y = 0f;
+            float over = off.magnitude - limit;
+            if (over <= 0f) continue;
+            var cc = e.GetComponent<CharacterController>();
+            if (over < 1.5f && cc != null && cc.enabled) { cc.Move(-off.normalized * Mathf.Min(over, Time.deltaTime * 9f)); continue; }
+            if (cc != null) cc.enabled = false;
+            e.transform.position = arenaCenter + off.normalized * (limit - 1f) + Vector3.up * 0.2f;
+            if (cc != null) cc.enabled = true;
+        }
+    }
+
+    // Furthest living enemy from the middle of the fight (AutoTest logs this to catch escapees).
+    public string FarthestEnemy()
+    {
+        float far = 0f; string who = "-";
+        foreach (var e in Enemy.All)
+        {
+            if (e == null) continue;
+            var off = e.transform.position - arenaCenter; off.y = 0f;
+            if (off.magnitude > far) { far = off.magnitude; who = e.type.ToString(); }
+        }
+        return $"{who}@{far:F1}/{arenaRadius:F1}";
     }
 
     // ================================================================ Missions
@@ -812,7 +846,7 @@ public class GameManager : MonoBehaviour
         Color sc = dlgSpeaker == "EMBER" ? new Color(1f, 0.7f, 0.25f)
                  : dlgSpeaker == HeroDef.All[SelectedHero].title.Split(' ')[0].ToUpper() ? HeroDef.All[SelectedHero].accent
                  : new Color(0.85f, 0.45f, 1f);
-        float bw = Mathf.Min(980f, w - 200f), y = h - 215f;
+        float bw = Mathf.Min(980f, w - 200f), y = cineActive ? h - h * 0.11f + 14f : h - 215f; // cinematics: inside the lower letterbox bar
         Box(new Rect((w - bw) * 0.5f, y - 4, bw, 62), new Color(0, 0, 0, 0.45f * a));
         Shadowed(new Rect(0, y, w, 24), dlgSpeaker, new GUIStyle(center) { fontSize = 15, fontStyle = FontStyle.Bold }, new Color(sc.r, sc.g, sc.b, a));
         Shadowed(new Rect((w - bw) * 0.5f + 10, y + 22, bw - 20, 34), dlgLine, new GUIStyle(center) { fontSize = 20, wordWrap = true }, new Color(1, 1, 1, a));
@@ -1475,7 +1509,9 @@ public class GameManager : MonoBehaviour
     static void Shadowed(Rect r, string text, GUIStyle s, Color c)
     {
         GUI.color = new Color(0, 0, 0, c.a * 0.85f);
-        GUI.Label(new Rect(r.x + 3, r.y + 3, r.width, r.height), text, s);
+        // crisp outline: stays readable over bright skies and snow
+        for (int i = 0; i < 4; i++)
+            GUI.Label(new Rect(r.x + ((i & 1) == 0 ? -1f : 1.5f), r.y + (i < 2 ? -1f : 1.5f), r.width, r.height), text, s);
         GUI.color = c;
         GUI.Label(r, text, s);
         GUI.color = Color.white;
@@ -1920,7 +1956,7 @@ public class GameManager : MonoBehaviour
         {
             DrawEnemyBars(w, h);
             if (helpTimer > 0f && !paused) DrawHelp(30, 300, true);
-            else if (!paused) Shadowed(new Rect(30, 272, 400, 24), "[H] full controls    [ESC] pause", small, new Color(1, 1, 1, 0.5f));
+            else if (!paused) Shadowed(new Rect(30, 272, 400, 24), "[H] full controls    [ESC] pause", small, new Color(1, 1, 1, 0.9f));
             if (phase == Phase.Tutorial) DrawTutorial(w, h);
             else DrawControlBar(w, h);
         }

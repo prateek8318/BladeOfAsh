@@ -34,6 +34,9 @@ public static partial class MapBuilder
     static Theme theme;
     static int jmap;
 
+    // Corridors that cross a gorge on a broken bridge.
+    static bool IsBridge(int corridor) => corridor == 1 || corridor == 3;
+
     static void BuildJourney(int map)
     {
         var A = GameAssets.I;
@@ -41,22 +44,22 @@ public static partial class MapBuilder
         Zones.Clear();
         theme = map switch
         {
-            1 => new Theme { floor = A.snow, wall = A.frostStone, wall2 = A.ice, accent = A.frostGlow, light = new Color(0.45f, 0.8f, 1f), wallMin = 7f, wallMax = 13f },
-            2 => new Theme { floor = A.stormStone, wall = A.obsidian, wall2 = A.stormStone, accent = A.stormRune, light = new Color(0.62f, 0.55f, 1f), wallMin = 3f, wallMax = 6f },
-            3 => new Theme { floor = A.arenaFloor, wall = A.darkStone, wall2 = A.stone, accent = A.rune, light = new Color(1f, 0.55f, 0.25f), wallMin = 8f, wallMax = 14f },
-            4 => new Theme { floor = A.darkStone, wall = A.obsidian, wall2 = A.stone, accent = A.gold, light = new Color(1f, 0.72f, 0.35f), wallMin = 9f, wallMax = 16f },
-            _ => new Theme { floor = A.ashGround, wall = A.darkStone, wall2 = A.stone, accent = A.fire, light = new Color(1f, 0.5f, 0.15f), wallMin = 7f, wallMax = 12f },
+            1 => new Theme { floor = A.snow, wall = A.frostStone, wall2 = A.stormStone, accent = A.frostGlow, light = new Color(0.45f, 0.8f, 1f), wallMin = 6f, wallMax = 8f },
+            2 => new Theme { floor = A.stormStone, wall = A.stormStone, wall2 = A.obsidian, accent = A.stormRune, light = new Color(0.62f, 0.55f, 1f), wallMin = 5f, wallMax = 7f },
+            3 => new Theme { floor = A.arenaFloor, wall = A.darkStone, wall2 = A.stone, accent = A.rune, light = new Color(1f, 0.55f, 0.25f), wallMin = 6f, wallMax = 8f },
+            4 => new Theme { floor = A.arenaFloor, wall = A.stone, wall2 = A.darkStone, accent = A.gold, light = new Color(1f, 0.72f, 0.35f), wallMin = 6f, wallMax = 8f },
+            _ => new Theme { floor = A.ashGround, wall = A.darkStone, wall2 = A.stone, accent = A.fire, light = new Color(1f, 0.5f, 0.15f), wallMin = 6f, wallMax = 8f },
         };
 
         // ---- layout: a meandering line of area centres, far from the boss arena
         var centers = new List<Vector3>(); var radii = new List<float>();
-        var c = new Vector3(0, 0, -620f);
+        var c = new Vector3(0, 0, -1500f) /* beyond the far clip, so the journey and arena landscapes never meet */;
         float heading = 0f;
         centers.Add(c); radii.Add(10f);
         for (int i = 1; i <= 6; i++)
         {
             heading = Mathf.Clamp(heading + R(-42f, 42f), -65f, 65f);
-            float spacing = i == 1 ? 40f : i == 6 ? 48f : R(50f, 58f);
+            float spacing = i == 1 ? 40f : i == 6 ? 48f : R(50f, 58f) + (IsBridge(i - 1) ? 34f : 0f);
             c += Quaternion.Euler(0, heading, 0) * Vector3.forward * spacing;
             centers.Add(c); radii.Add(i == 6 ? 12f : i == 4 ? 17f : 15.5f);
         }
@@ -71,6 +74,8 @@ public static partial class MapBuilder
             if (toNext.HasValue) openings.Add(toNext.Value);
             Area(centers[i], radii[i], openings, i);
             bool combat = i >= 1 && i <= 5;
+            if (toPrev.HasValue) Gatehouse(centers[i] + toPrev.Value * (radii[i] + 1.2f), toPrev.Value);
+            if (toNext.HasValue) Gatehouse(centers[i] + toNext.Value * (radii[i] + 1.2f), toNext.Value);
             if (combat)
             {
                 barriers[i, 0] = Gate(centers[i] + toPrev.Value * (radii[i] + 0.6f), toPrev.Value, false);
@@ -97,6 +102,7 @@ public static partial class MapBuilder
         var gdir = (last - centers[centers.Count - 2]).normalized;
         GatePos = last + gdir * 6f;
         GreatGate(GatePos + gdir * 2.5f, gdir);
+        JourneyLand(centers, radii);
     }
 
     // ---------------------------------------------------------------- pieces
@@ -104,7 +110,8 @@ public static partial class MapBuilder
     {
         var A = GameAssets.I;
         // floor (collider) + a round decorative inlay
-        Solid(PrimitiveType.Cube, root, center + Vector3.down * 0.5f, new Vector3(r * 2f + 7f, 1f, r * 2f + 7f), theme.floor);
+        Solid(PrimitiveType.Cube, root, center + Vector3.down * 0.5f, new Vector3(r * 2f + 7f, 1f, r * 2f + 7f), theme.floor).GetComponent<Renderer>().enabled = false;
+        Deco(PrimitiveType.Cylinder, root, center + Vector3.down * 0.5f, new Vector3(r * 2f + 9f, 0.5f, r * 2f + 9f), theme.floor); // round to the eye, square to walk on
         Deco(PrimitiveType.Cylinder, root, center + Vector3.up * 0.01f, new Vector3(r * 1.3f, 0.005f, r * 1.3f), theme.wall2);
         Deco(PrimitiveType.Cylinder, root, center + Vector3.up * 0.015f, new Vector3(r * 1.22f, 0.005f, r * 1.22f), theme.floor);
         for (int k = 0; k < 6; k++) // glowing seams radiating from the centre
@@ -125,13 +132,21 @@ public static partial class MapBuilder
             foreach (var o in openings) if (Vector3.Angle(dir, o) < half) gap = true;
             if (gap) continue;
             float h = R(theme.wallMin, theme.wallMax);
-            var w = Solid(PrimitiveType.Cube, root, center + dir * (r + 1.6f) + Vector3.up * (h * 0.5f - 0.5f),
-                new Vector3(2f * Mathf.PI * (r + 1.6f) / n * 1.25f, h, 3.2f), rnd.NextDouble() < 0.7 ? theme.wall : theme.wall2,
-                new Vector3(R(-4f, 4f), a, R(-5f, 5f)));
+            bool ruined = Chance(0.38f);
+            var rot = Quaternion.Euler(0, a, 0);
+            float seg = 2f * Mathf.PI * (r + 1.6f) / n * 1.12f;
+            CurtainWall(center + dir * (r + 1.6f), rot, seg, ruined ? h : theme.wallMin + 0.6f, 2.4f, ruined, Chance(0.75f) ? theme.wall : theme.wall2, theme.wall2);
+            if (ruined) Blocker(center + dir * (r + 1.6f) + Vector3.up * 5f, new Vector3(seg, 10f, 1f), rot);
+            if (Chance(0.45f)) Ivy(center + dir * (r + 0.36f), -dir, seg * 0.8f, h * N(0.4f, 0.75f), 8);
             if (jmap == 2 && rnd.NextDouble() < 0.35) StormRod(center + dir * (r + 0.6f));
-            if (jmap == 1 && rnd.NextDouble() < 0.35) Pine(center + dir * (r + 4.5f + R(0f, 3f)), R(1.1f, 1.6f));
             if ((jmap == 0 || jmap >= 3) && rnd.NextDouble() < 0.18) Rubble(center + dir * (r - 0.8f));
         }
+
+        AreaGrowth(center, r, dir =>
+        {
+            foreach (var o in openings) if (Vector3.Angle(dir, o) < half + 6f) return true;
+            return false;
+        });
 
         // lights: braziers / crystals / rods around the edge
         int lights = index == 0 ? 2 : 4;
@@ -156,9 +171,6 @@ public static partial class MapBuilder
         probeGo.AddComponent<ProbeRefresher>();
         for (int k = 0; k < 2; k++) Shaft(center + Quaternion.Euler(0, R(0, 360), 0) * Vector3.forward * R(2f, r * 0.7f), R(26f, 36f), R(3f, 5f));
 
-        if (jmap == 2) // cloud sea under the floating platforms
-            for (int k = 0; k < 4; k++)
-                Deco(PrimitiveType.Sphere, root, center + Quaternion.Euler(0, R(0, 360), 0) * Vector3.forward * R(r, r + 25f) + Vector3.down * R(12f, 20f), new Vector3(R(20, 36), R(4, 8), R(20, 36)), A.cloud);
     }
 
     static void Corridor(Vector3 ca, float ra, Vector3 cb, float rb, int index)
@@ -170,32 +182,29 @@ public static partial class MapBuilder
         var mid = (pa + pb) * 0.5f;
         var rot = Quaternion.LookRotation(d);
         const float width = 9f;
-        var f = Solid(PrimitiveType.Cube, root, mid + Vector3.down * 0.5f, new Vector3(width + 7f, 1f, len), theme.floor);
-        f.rotation = rot;
-        var path = Deco(PrimitiveType.Cube, root, mid + Vector3.up * 0.01f, new Vector3(width * 0.55f, 0.02f, len), theme.wall2);
-        path.rotation = rot;
-
-        // ravine walls
-        int segs = Mathf.CeilToInt(len / 4.5f);
-        for (int side = -1; side <= 1; side += 2)
-            for (int k = 0; k < segs; k++)
-            {
-                float t = (k + 0.5f) / segs;
-                float h = R(theme.wallMin + 1f, theme.wallMax + 3f);
-                var pos = Vector3.Lerp(pa, pb, t) + right * side * (width * 0.5f + 1.7f + R(-0.3f, 0.6f)) + Vector3.up * (h * 0.5f - 0.5f);
-                var w = Solid(PrimitiveType.Cube, root, pos, new Vector3(3.4f, h, len / segs * 1.3f), rnd.NextDouble() < 0.7 ? theme.wall : theme.wall2);
-                w.rotation = rot * Quaternion.Euler(R(-4f, 4f), R(-8f, 8f), side * R(2f, 9f));
-                if (jmap == 1 && rnd.NextDouble() < 0.4) Pine(pos + right * side * R(3f, 6f) + Vector3.down * (h * 0.5f - 0.5f), R(1.2f, 1.8f));
-                if (jmap == 2 && rnd.NextDouble() < 0.25) StormRod(Vector3.Lerp(pa, pb, t) + right * side * (width * 0.5f - 0.2f));
-            }
+        bool bridge = IsBridge(index);
+        if (bridge)
+        {
+            BrokenBridge(pa, pb, rot);
+            bridges.Add(new BridgeSpan { mid = mid, along = d, len = len, index = index });
+        }
+        else
+        {
+            var f = Solid(PrimitiveType.Cube, root, mid + Vector3.down * 0.5f, new Vector3(width + 7f, 1f, len), theme.floor);
+            f.rotation = rot;
+            var path = Deco(PrimitiveType.Cube, root, mid + Vector3.up * 0.01f, new Vector3(width * 0.55f, 0.02f, len), theme.wall2);
+            path.rotation = rot;
+            RoadWalls(pa + d * 4f, pb - d * 4f, rot, width * 0.5f);
+        }
 
         // something to find on the way: an Ember Chest against one wall, and a light to walk toward
         if (index >= 0 && index < 5)
         {
             int side = rnd.NextDouble() < 0.5 ? -1 : 1;
-            var cpos = Vector3.Lerp(pa, pb, R(0.35f, 0.65f)) + right * side * (width * 0.5f - 1.1f);
+            var cpos = Vector3.Lerp(pa, pb, bridge ? 0.22f : R(0.35f, 0.65f)) + right * side * (bridge ? 2.5f : width * 0.5f - 1.1f);
             EmberChest.Create(root, cpos, Quaternion.LookRotation(-right * side), theme.accent, theme.light);
         }
+        if (bridge) return;
         if (jmap == 1) CrystalCluster(Vector3.Lerp(pa, pb, 0.5f) - right * (width * 0.5f - 0.8f));
         else Brazier(Vector3.Lerp(pa, pb, 0.5f) - right * (width * 0.5f - 0.9f));
         Shaft(Vector3.Lerp(pa, pb, R(0.3f, 0.7f)), R(24f, 32f), R(2.5f, 4f));
@@ -308,15 +317,6 @@ public static partial class MapBuilder
         Flame(pos + Vector3.up * (h + 0.55f), 0.22f, new Color(0.62f, 0.5f, 1f));
     }
 
-    static void Pine(Vector3 pos, float s)
-    {
-        var A = GameAssets.I;
-        Deco(PrimitiveType.Cylinder, root, pos + Vector3.up * 1.5f * s, new Vector3(0.45f, 1.5f, 0.45f) * s, A.bark);
-        for (int i = 0; i < 3; i++)
-            Deco(PrimitiveType.Cube, root, pos + Vector3.up * (2.6f + i * 1.5f) * s, new Vector3(3.2f - i * 0.8f, 1.6f, 3.2f - i * 0.8f) * s, A.pineLeaf, new Vector3(0, 45 + i * 20, 0));
-        Deco(PrimitiveType.Cube, root, pos + Vector3.up * 6.4f * s, new Vector3(0.9f, 0.4f, 0.9f) * s, A.snow, new Vector3(0, 45, 0));
-    }
-
     static void Rubble(Vector3 pos)
     {
         var A = GameAssets.I;
@@ -337,7 +337,7 @@ public static partial class MapBuilder
         go.transform.localScale = new Vector3(width, len, 1f);
         var rr = go.GetComponent<Renderer>(); rr.sharedMaterial = A.shaft; rr.shadowCastingMode = ShadowCastingMode.Off;
         var sc = Color.Lerp(lastSunColor, Color.white, 0.2f);
-        var mpb = new MaterialPropertyBlock(); mpb.SetColor("_TintColor", new Color(sc.r, sc.g, sc.b, jmap == 1 ? 0.07f : 0.09f)); rr.SetPropertyBlock(mpb);
+        var mpb = new MaterialPropertyBlock(); mpb.SetColor("_TintColor", new Color(sc.r, sc.g, sc.b, 0.05f)); rr.SetPropertyBlock(mpb);
         go.AddComponent<AxisBillboard>().axis = -down;
     }
 }

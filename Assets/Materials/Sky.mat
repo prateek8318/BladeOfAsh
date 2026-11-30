@@ -8,12 +8,12 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Sky
-  m_Shader: {fileID: 106, guid: 0000000000000000f000000000000000, type: 0}
+  m_Shader: {fileID: 4800000, guid: dee1aaef58f60441790553b3d4adbd4a, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords:
+  m_ValidKeywords: []
+  m_InvalidKeywords:
   - _SUNDISK_HIGH_QUALITY
-  m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
@@ -23,16 +23,26 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _CloudTex:
+        m_Texture: {fileID: 2800000, guid: 38cef5cf696784a5180c9b795a760ebc, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _AtmosphereThickness: 1
+    - _Clouds: 0.5
     - _Exposure: 1.3
     - _SunDisk: 2
     - _SunSize: 0.04
     - _SunSizeConvergence: 5
     m_Colors:
+    - _CloudColor: {r: 1, g: 1, b: 1, a: 1}
     - _GroundColor: {r: 0.369, g: 0.349, b: 0.341, a: 1}
+    - _Horizon: {r: 0.8, g: 0.82, b: 0.84, a: 1}
     - _SkyTint: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+    - _SunColor: {r: 1, g: 0.93, b: 0.78, a: 1}
+    - _SunDir: {r: 0, g: 1, b: 0, a: 0}
+    - _Top: {r: 0.25, g: 0.47, b: 0.8, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

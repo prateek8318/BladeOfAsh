@@ -14,6 +14,7 @@ public static partial class MapBuilder
         if (root != null) Object.Destroy(root.gameObject);
         root = new GameObject("World").transform;
         rnd = new System.Random(7 + map * 31);
+        BeginNature(map);
         switch (map)
         {
             case 1: Frostveil(); break;
@@ -24,8 +25,13 @@ public static partial class MapBuilder
         }
         Polish(map);
         BuildJourney(map);
+        ArenaLand(map);
+        EndNature();
+        RockPass(root);
         WorldUV.ApplyAll(root);
         CrystalPass(root);
+        MergeStatic(root);
+        DynamicGI.UpdateEnvironment(); // metal, water and wet stone reflect this realm's sky
         // Invisible boundary so nobody leaves the arena.
         for (int i = 0; i < 24; i++)
         {
@@ -40,11 +46,11 @@ public static partial class MapBuilder
     }
 
     // ------------------------------------------------------------------ shared helpers
-    static void Atmosphere(Color sky, Color equator, Color ground, Color fog, float fogDensity, Color sunColor, float sunIntensity, Vector3 sunEuler)
+    static void Atmosphere(Color sky, Color equator, Color ground, Color fog, float fogDensity, Color sunColor, float sunIntensity, Vector3 sunEuler, Color zenith, float clouds, Color cloudColor)
     {
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = sky * 1.45f;
-        RenderSettings.ambientEquatorColor = equator * 1.35f;
+        RenderSettings.ambientSkyColor = sky;
+        RenderSettings.ambientEquatorColor = equator;
         RenderSettings.ambientGroundColor = ground;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
@@ -55,13 +61,14 @@ public static partial class MapBuilder
         var A = GameAssets.I;
         if (A != null && A.sky != null && cam != null)
         {
-            // procedural sky with a real sun disc, tinted to blend into the realm's fog at the horizon
+            // painted sky: its horizon matches the fog, so the land melts into it
             var m = new Material(A.sky);
-            m.SetColor("_SkyTint", Color.Lerp(fog, sky, 0.5f));
-            m.SetColor("_GroundColor", fog);
-            m.SetFloat("_AtmosphereThickness", 0.75f);
-            m.SetFloat("_Exposure", 0.55f);
-            m.SetFloat("_SunSize", 0.035f);
+            m.SetColor("_Top", zenith);
+            m.SetColor("_Horizon", fog);
+            m.SetColor("_SunColor", sunColor);
+            m.SetVector("_SunDir", -(Quaternion.Euler(sunEuler) * Vector3.forward));
+            m.SetFloat("_Clouds", clouds);
+            m.SetColor("_CloudColor", cloudColor);
             RenderSettings.skybox = m;
             cam.clearFlags = CameraClearFlags.Skybox;
         }
@@ -73,7 +80,7 @@ public static partial class MapBuilder
         sun.color = sunColor;
         sun.intensity = sunIntensity;
         sun.shadows = LightShadows.Soft;
-        sun.shadowStrength = 0.85f;
+        sun.shadowStrength = 0.78f;
         sun.shadowResolution = UnityEngine.Rendering.LightShadowResolution.VeryHigh;
         sun.shadowBias = 0.03f; sun.shadowNormalBias = 0.3f;
         sunGo.transform.rotation = Quaternion.Euler(sunEuler);
@@ -94,8 +101,8 @@ public static partial class MapBuilder
         rimGo.transform.rotation = Quaternion.Euler(18f, lastSunEuler.y + 180f, 0f);
         var rim = rimGo.AddComponent<Light>();
         rim.type = LightType.Directional;
-        rim.color = map == 1 ? new Color(1f, 0.78f, 0.6f) : map == 2 ? new Color(0.75f, 0.6f, 1f) : new Color(0.45f, 0.6f, 1f);
-        rim.intensity = map == 1 ? 0.45f : 0.6f;
+        rim.color = map == 4 ? new Color(1f, 0.78f, 0.45f) : map == 1 ? new Color(1f, 0.78f, 0.6f) : map == 2 ? new Color(0.75f, 0.6f, 1f) : new Color(0.45f, 0.6f, 1f);
+        rim.intensity = 0.35f;
         rim.shadows = LightShadows.None;
 
         // 2) Reflection probe so metal armour and wet stone reflect the realm instead of looking flat.
@@ -113,30 +120,6 @@ public static partial class MapBuilder
         probe.backgroundColor = lastFog * 0.7f;
         probe.boxProjection = false;
         probeGo.AddComponent<ProbeRefresher>();
-
-        // 3) Distant mountain ranges in layers, fading into the fog (Stormspire already has its peaks).
-        if (map != 2)
-        {
-            var rock = map == 1 ? A.frostStone : A.obsidian;
-            for (int layer = 0; layer < 2; layer++)
-            {
-                int n = layer == 0 ? 16 : 22;
-                for (int i = 0; i < n; i++)
-                {
-                    float a = (i + R(-0.3f, 0.3f)) / n * Mathf.PI * 2f;
-                    float r = layer == 0 ? R(52f, 64f) : R(72f, 95f);
-                    float hgt = layer == 0 ? R(14f, 30f) : R(30f, 60f);
-                    float wdt = R(14f, 26f);
-                    var peak = Deco(PrimitiveType.Cube, root, Polar(a, r, hgt * 0.35f), new Vector3(wdt, hgt, wdt * 0.8f), rock,
-                        new Vector3(R(-10f, 10f), a * -Mathf.Rad2Deg + R(-20f, 20f), 45f + R(-8f, 8f)));
-                    peak.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-                    if (map == 1 && layer == 1) // snow caps
-                        Deco(PrimitiveType.Cube, root, peak.position + Vector3.up * hgt * 0.32f, new Vector3(wdt * 0.45f, hgt * 0.22f, wdt * 0.38f), A.snow, peak.eulerAngles);
-                    if (map == 0 && rnd.NextDouble() < 0.3) // lava seams glowing on far ridges
-                        Deco(PrimitiveType.Cube, root, peak.position + Vector3.up * R(-2f, hgt * 0.25f), new Vector3(R(0.6f, 1.4f), hgt * 0.5f, R(0.6f, 1.4f)), A.fire, new Vector3(R(-15, 15), R(0, 360), R(-15, 15)));
-                }
-            }
-        }
 
         // 4) Low ground mist drifting through the arena.
         if (A.mist != null)
@@ -194,7 +177,7 @@ public static partial class MapBuilder
                 rr.sharedMaterial = A.shaft;
                 rr.shadowCastingMode = ShadowCastingMode.Off;
                 var mpb = new MaterialPropertyBlock();
-                mpb.SetColor("_TintColor", new Color(sc.r, sc.g, sc.b, map == 1 ? 0.07f : 0.09f));
+                mpb.SetColor("_TintColor", new Color(sc.r, sc.g, sc.b, 0.05f));
                 rr.SetPropertyBlock(mpb);
                 var bb = go.AddComponent<AxisBillboard>();
                 bb.axis = -down;
@@ -347,8 +330,9 @@ public static partial class MapBuilder
     static void Colosseum()
     {
         var A = GameAssets.I;
-        Atmosphere(new Color(0.32f, 0.22f, 0.3f), new Color(0.3f, 0.16f, 0.1f), new Color(0.06f, 0.04f, 0.04f),
-            new Color(0.2f, 0.1f, 0.08f), 0.016f, new Color(1f, 0.62f, 0.42f), 1.15f, new Vector3(38f, -35f, 0f));
+        Atmosphere(new Color(0.58f, 0.57f, 0.64f), new Color(0.54f, 0.46f, 0.38f), new Color(0.32f, 0.26f, 0.2f),
+            new Color(0.86f, 0.70f, 0.54f), 0.0048f, new Color(1f, 0.83f, 0.6f), 1.3f, new Vector3(34f, -35f, 0f),
+            new Color(0.30f, 0.44f, 0.68f), 0.5f, new Color(1f, 0.86f, 0.72f));
 
         Ground(A.ashGround);
         Deco(PrimitiveType.Cylinder, root, new Vector3(0, 0.005f, 0), new Vector3(46, 0.005f, 46), A.arenaFloor);
@@ -382,20 +366,13 @@ public static partial class MapBuilder
             Solid(PrimitiveType.Cube, root, pos + Vector3.up * 0.4f, new Vector3(2.6f, 0.8f, 2.6f), A.darkStone);
             if (!broken) Solid(PrimitiveType.Cube, root, pos + Vector3.up * (hgt + 0.4f), new Vector3(2.6f, 0.8f, 2.6f), A.darkStone);
             else Deco(PrimitiveType.Cube, root, pos + new Vector3(1.8f, 0.4f, 0.6f), new Vector3(1.2f, 0.8f, 0.9f), A.stone, new Vector3(R(0, 90), R(0, 90), R(0, 90)));
-            // hanging chains of rune light on intact pillars
-            if (!broken) Deco(PrimitiveType.Cube, root, pos + Vector3.up * 6f - pos.normalized * 0.92f, new Vector3(0.3f, 1.4f, 0.05f), A.rune, new Vector3(0, -a * Mathf.Rad2Deg + 90f, 0));
         }
 
         for (int i = 0; i < 20; i++)
         {
             float a = (i + 0.5f) / 20 * Mathf.PI * 2f;
             var pos = Polar(a, 31f);
-            float hgt = 6f + Mathf.PerlinNoise(i * 0.7f, 0.3f) * 6f;
-            var w = Solid(PrimitiveType.Cube, root, pos + Vector3.up * hgt * 0.5f, new Vector3(10.5f, hgt, 2.5f), A.darkStone);
-            w.rotation = Quaternion.LookRotation(-pos.normalized);
-            // spectator stands
-            var s = Deco(PrimitiveType.Cube, root, Polar(a, 34f, hgt + 1.5f), new Vector3(10.5f, 3f, 4f), A.stone);
-            s.rotation = w.rotation;
+            CurtainWall(pos, Quaternion.LookRotation(pos.normalized), 10.2f, i % 5 == 3 ? 11f : 8.5f, 2.5f, i % 5 == 3, A.darkStone, A.stone);
         }
 
         for (int i = 0; i < 8; i++)
@@ -426,16 +403,6 @@ public static partial class MapBuilder
             g.GetComponent<Renderer>().sharedMaterial = m;
         }
 
-        for (int i = 0; i < 26; i++)
-        {
-            float a = i / 26f * Mathf.PI * 2f;
-            float r = R(55f, 85f), hgt = R(18f, 53f);
-            Deco(PrimitiveType.Cube, root, Polar(a, r, hgt * 0.4f), new Vector3(R(14, 24), hgt, 12f), A.darkStone, new Vector3(R(-6, 6), R(0, 360), R(-5, 5)));
-        }
-        // distant volcano glow
-        for (int i = 0; i < 3; i++)
-            Deco(PrimitiveType.Sphere, root, Polar(1.3f + i * 2.1f, 90f, R(2, 8)), new Vector3(30, 8, 30), A.fire);
-
         Weather(new Color(1f, 0.45f, 0.12f, 1f), 70f, 0.16f, new Vector3(0.6f, 0.9f, 0.3f), false, 8f, GameAssets.I.ember); // rising embers
         var w0 = root.Find("Weather"); w0.position = new Vector3(0, -1f, 0);
     }
@@ -444,8 +411,9 @@ public static partial class MapBuilder
     static void Emberhold()
     {
         var A = GameAssets.I;
-        Atmosphere(new Color(0.36f, 0.26f, 0.24f), new Color(0.34f, 0.2f, 0.13f), new Color(0.06f, 0.05f, 0.04f),
-            new Color(0.25f, 0.16f, 0.12f), 0.014f, new Color(1f, 0.58f, 0.36f), 1.05f, new Vector3(20f, -120f, 0f));
+        Atmosphere(new Color(0.56f, 0.63f, 0.72f), new Color(0.50f, 0.50f, 0.45f), new Color(0.28f, 0.28f, 0.22f),
+            new Color(0.76f, 0.80f, 0.80f), 0.005f, new Color(1f, 0.93f, 0.78f), 1.3f, new Vector3(40f, -120f, 0f),
+            new Color(0.25f, 0.47f, 0.80f), 0.55f, new Color(1f, 0.98f, 0.95f));
 
         Ground(A.ashGround);
         // the great plaza: dressed flagstones with a raised central dais
@@ -497,9 +465,17 @@ public static partial class MapBuilder
                 // pitched roof: two slabs leaning together, with charred rafters showing through
                 for (int s = -1; s <= 1; s += 2)
                 {
-                    var slab = Deco(PrimitiveType.Cube, root, pos + Vector3.up * (hgt + 1.3f) + rot * Vector3.right * (s * wdt * 0.25f), new Vector3(wdt * 0.6f, 0.3f, dep + 0.6f), A.bark);
+                    var slab = Deco(PrimitiveType.Cube, root, pos + Vector3.up * (hgt + 1.3f) + rot * Vector3.right * (s * wdt * 0.25f), new Vector3(wdt * 0.66f, 0.3f, dep + 0.6f), A.roof);
                     slab.rotation = rot * Quaternion.Euler(0, 0, -s * 35f);
                 }
+                // gable ends close the roof space
+                var gable = WeaponMesh.Loft("gable", new System.Collections.Generic.List<WeaponMesh.Ring>
+                {
+                    new WeaponMesh.Ring(-0.5f, new[] { new Vector2(0.5f, 0f), new Vector2(0f, 0.35f), new Vector2(-0.5f, 0f) }),
+                    new WeaponMesh.Ring(0.5f, new[] { new Vector2(0.5f, 0f), new Vector2(0f, 0.35f), new Vector2(-0.5f, 0f) }),
+                }, false);
+                var gt = WeaponMesh.Add(null, root, gable, A.stone, pos + Vector3.up * (hgt - 0.02f), default, false, "Gable");
+                gt.rotation = rot; gt.localScale = new Vector3(wdt, wdt, dep);
                 // dark windows
                 for (int k = -1; k <= 1; k++)
                     Deco(PrimitiveType.Cube, root, pos + rot * new Vector3(k * wdt * 0.28f, 0, -dep * 0.5f - 0.02f) + Vector3.up * (hgt * 0.62f), new Vector3(0.9f, 1.5f, 0.05f), A.obsidian).rotation = rot;
@@ -549,18 +525,6 @@ public static partial class MapBuilder
         Deco(PrimitiveType.Cube, root, st + new Vector3(2.8f, 1f, -2.2f), new Vector3(1.6f, 4.2f, 1.2f), A.stone, new Vector3(0, 30, 78));
         Deco(PrimitiveType.Sphere, root, st + new Vector3(5.6f, 0.9f, -3.8f), new Vector3(1.6f, 1.8f, 1.6f), A.stone);
 
-        // the dead city beyond the walls, layered into the haze
-        for (int layer = 0; layer < 2; layer++)
-            for (int i = 0; i < 26; i++)
-            {
-                float a = (i + R(-0.3f, 0.3f)) / 26f * Mathf.PI * 2f;
-                float r = layer == 0 ? R(48f, 60f) : R(70f, 95f);
-                float hgt = layer == 0 ? R(8f, 18f) : R(14f, 34f);
-                var b = Deco(PrimitiveType.Cube, root, Polar(a, r, hgt * 0.5f), new Vector3(R(8, 16), hgt, R(8, 14)), A.darkStone, new Vector3(0, R(0, 360), 0));
-                b.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-                if (rnd.NextDouble() < 0.25) Smoke(Polar(a, r, hgt + 1f), 3f);
-            }
-
         Weather(new Color(0.62f, 0.58f, 0.55f, 0.7f), 260f, 0.07f, new Vector3(0.8f, -1.2f, 0.4f), false, 10f); // drifting ash
     }
 
@@ -568,8 +532,9 @@ public static partial class MapBuilder
     static void UndyingThrone()
     {
         var A = GameAssets.I;
-        Atmosphere(new Color(0.24f, 0.16f, 0.07f), new Color(0.28f, 0.17f, 0.06f), new Color(0.07f, 0.04f, 0.01f),
-            new Color(0.13f, 0.08f, 0.03f), 0.016f, new Color(1f, 0.78f, 0.45f), 0.75f, new Vector3(62f, 30f, 0f));
+        Atmosphere(new Color(0.58f, 0.49f, 0.36f), new Color(0.54f, 0.43f, 0.27f), new Color(0.36f, 0.26f, 0.14f),
+            new Color(0.82f, 0.70f, 0.50f), 0.0055f, new Color(1f, 0.85f, 0.56f), 1.2f, new Vector3(48f, 30f, 0f),
+            new Color(0.46f, 0.42f, 0.46f), 0.6f, new Color(1f, 0.82f, 0.55f));
 
         Ground(A.obsidian, false);
         // a sea of molten gold far below the altar
@@ -700,8 +665,9 @@ public static partial class MapBuilder
     static void Frostveil()
     {
         var A = GameAssets.I;
-        Atmosphere(new Color(0.34f, 0.4f, 0.55f), new Color(0.22f, 0.27f, 0.36f), new Color(0.12f, 0.13f, 0.17f),
-            new Color(0.42f, 0.5f, 0.62f), 0.022f, new Color(0.7f, 0.8f, 1f), 0.75f, new Vector3(32f, 140f, 0f));
+        Atmosphere(new Color(0.60f, 0.68f, 0.80f), new Color(0.54f, 0.59f, 0.68f), new Color(0.42f, 0.45f, 0.52f),
+            new Color(0.78f, 0.85f, 0.93f), 0.0058f, new Color(1f, 0.95f, 0.86f), 1.05f, new Vector3(36f, 140f, 0f),
+            new Color(0.30f, 0.52f, 0.84f), 0.45f, new Color(0.97f, 0.98f, 1f));
 
         Ground(A.snow);
         Deco(PrimitiveType.Cylinder, root, new Vector3(0, 0.01f, 0), new Vector3(20, 0.005f, 20), A.ice);
@@ -760,28 +726,14 @@ public static partial class MapBuilder
         {
             float a = (i + 0.5f) / 22 * Mathf.PI * 2f;
             var pos = Polar(a, 32f);
-            float hgt = 7f + Mathf.PerlinNoise(i * 0.6f, 2.3f) * 8f;
-            var w = Solid(PrimitiveType.Cube, root, pos + Vector3.up * hgt * 0.5f, new Vector3(10f, hgt, 3.5f), A.frostStone);
-            w.rotation = Quaternion.LookRotation(-pos.normalized) * Quaternion.Euler(R(-4, 4), 0, R(-3, 3));
-            Deco(PrimitiveType.Cube, root, pos + Vector3.up * (hgt + 0.2f), new Vector3(10.4f, 0.6f, 3.9f), A.snow).rotation = w.rotation;
+            float hgt = i % 5 == 1 ? 12f : 9f;
+            var face = Quaternion.LookRotation(pos.normalized);
+            CurtainWall(pos, face, 9.6f, hgt, 3f, i % 5 == 1, A.frostStone, A.stormStone);
+            if (i % 5 == 1) continue;
+            Stone(pos + Vector3.up * (hgt + 0.08f), new Vector3(9.6f, 0.2f, 1.9f), A.snow, face); // snow on the wall-walk
             // icicles
             for (int k = 0; k < 3; k++)
-                Deco(PrimitiveType.Cube, root, pos - pos.normalized * 1.8f + w.right * R(-4, 4) + Vector3.up * (hgt - 0.8f), new Vector3(0.18f, R(0.8f, 1.8f), 0.18f), A.ice, new Vector3(0, 45, 0));
-        }
-
-        // Pine forest beyond the cliffs
-        for (int i = 0; i < 70; i++)
-        {
-            float a = R(0, Mathf.PI * 2f), r = R(36f, 75f);
-            var pos = Polar(a, r);
-            float s = R(0.8f, 1.6f);
-            Deco(PrimitiveType.Cylinder, root, pos + Vector3.up * 1.5f * s, new Vector3(0.5f, 1.5f, 0.5f) * s, A.bark);
-            for (int k = 0; k < 3; k++)
-            {
-                float y = (2.2f + k * 1.6f) * s, w = (3.4f - k * 0.9f) * s;
-                Deco(PrimitiveType.Cube, root, pos + Vector3.up * y, new Vector3(w, 1.6f * s, w), A.pineLeaf, new Vector3(0, 45 + k * 20, 0));
-                Deco(PrimitiveType.Cube, root, pos + Vector3.up * (y + 0.75f * s), new Vector3(w * 0.75f, 0.25f * s, w * 0.75f), A.snow, new Vector3(0, 45 + k * 20, 0));
-            }
+                WeaponMesh.Add(null, root, WeaponMesh.Rod("icicle", 1f, 0.11f, 0.004f, 6), A.ice, pos - pos.normalized * 1.68f + face * Vector3.right * R(-4, 4) + Vector3.up * (hgt - 0.6f), new Vector3(90, 0, 0), false, "Icicle").localScale = new Vector3(1f, 1f, R(0.8f, 1.8f));
         }
 
         // Monument: the Weeping Spire, a colossal glowing ice monolith
@@ -798,8 +750,9 @@ public static partial class MapBuilder
     static void Stormspire()
     {
         var A = GameAssets.I;
-        Atmosphere(new Color(0.28f, 0.26f, 0.45f), new Color(0.18f, 0.16f, 0.3f), new Color(0.05f, 0.04f, 0.08f),
-            new Color(0.13f, 0.11f, 0.2f), 0.013f, new Color(0.65f, 0.7f, 1f), 0.9f, new Vector3(50f, 60f, 0f));
+        Atmosphere(new Color(0.50f, 0.53f, 0.61f), new Color(0.42f, 0.43f, 0.50f), new Color(0.24f, 0.24f, 0.28f),
+            new Color(0.56f, 0.58f, 0.67f), 0.0055f, new Color(0.93f, 0.93f, 1f), 1.1f, new Vector3(46f, 60f, 0f),
+            new Color(0.20f, 0.22f, 0.38f), 0.85f, new Color(0.66f, 0.66f, 0.8f));
 
         Ground(A.stormStone, false);
         // the summit platform
@@ -860,19 +813,7 @@ public static partial class MapBuilder
             var f = rock.gameObject.AddComponent<Floater>(); f.amp = R(0.4f, 1.6f); f.speed = R(0.2f, 0.6f); f.spin = R(-6f, 6f);
         }
 
-        // distant peaks rising out of the clouds
-        for (int i = 0; i < 18; i++)
-        {
-            float a = i / 18f * Mathf.PI * 2f + R(-0.1f, 0.1f);
-            float r = R(80f, 120f), hgt = R(40f, 90f);
-            Deco(PrimitiveType.Cube, root, Polar(a, r, -40f + hgt * 0.5f), new Vector3(R(18, 30), hgt, R(18, 30)), A.obsidian, new Vector3(R(-8, 8), R(0, 360), R(-8, 8)));
-        }
-        // cloud sea below
-        for (int i = 0; i < 30; i++)
-        {
-            float a = R(0, Mathf.PI * 2f), r = R(30f, 110f);
-            Deco(PrimitiveType.Sphere, root, Polar(a, r, R(-22f, -14f)), new Vector3(R(20, 40), R(4, 8), R(20, 40)), A.cloud);
-        }
+        CloudSea(-17f);
 
         // Monument: the Sky-Wound, a floating broken ring of storm-stone
         var ring = new GameObject("SkyWound").transform; ring.SetParent(root, false);

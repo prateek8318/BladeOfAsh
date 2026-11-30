@@ -28,27 +28,39 @@ public static class SceneBuilder
         var a = gm.AddComponent<GameAssets>();
 
         // World
-        a.stone = TriMat("Stone", new Color(0.62f, 0.56f, 0.5f), 0.32f, TextureForge.Kind.Rock, 4f, 1.1f);
-        a.darkStone = TriMat("DarkStone", new Color(0.44f, 0.39f, 0.35f), 0.3f, TextureForge.Kind.Ashlar, 4f, 1f);
-        a.arenaFloor = TriMat("ArenaFloor", new Color(0.66f, 0.56f, 0.48f), 0.38f, TextureForge.Kind.Flagstone, 4.5f, 1.1f);
-        a.ashGround = TriMat("AshGround", new Color(0.3f, 0.26f, 0.24f), 0.18f, TextureForge.Kind.Ground, 3f, 1f);
+        a.stone = TriMat("Stone", new Color(1.0f, 0.93f, 0.84f), 0.32f, TextureForge.Kind.Rock, 4f, 1.1f);
+        a.darkStone = TriMat("DarkStone", new Color(0.88f, 0.82f, 0.75f), 0.3f, TextureForge.Kind.Ashlar, 4f, 1f);
+        a.arenaFloor = TriMat("ArenaFloor", new Color(1.0f, 0.93f, 0.83f), 0.38f, TextureForge.Kind.Flagstone, 4.5f, 1.1f);
+        a.ashGround = TriMat("AshGround", new Color(0.62f, 0.54f, 0.46f), 0.18f, TextureForge.Kind.Ground, 3f, 1f);
         a.rune = Mat("Rune", new Color(0.25f, 0.08f, 0.03f), 0f, 0.4f, new Color(1.25f, 0.3f, 0.04f));
         a.fire = Mat("Fire", new Color(1f, 0.5f, 0.1f), 0f, 0.5f, new Color(2.6f, 0.85f, 0.1f));
-        a.iron = TriMat("Iron", new Color(0.42f, 0.4f, 0.4f), 0.6f, TextureForge.Kind.Metal, 1.2f, 0.8f, 0.85f);
+        a.iron = TriMat("Iron", new Color(0.55f, 0.53f, 0.52f), 0.6f, TextureForge.Kind.Metal, 1.2f, 0.8f, 0.85f);
         a.snow = TriMat("Snow", new Color(0.95f, 0.98f, 1.05f), 0.35f, TextureForge.Kind.Ground, 5f, 0.45f);
         a.ice = TriMat("Ice", new Color(0.5f, 0.7f, 0.86f), 0.92f, TextureForge.Kind.Rock, 6f, 0.35f, 0.1f);
-        a.frostStone = TriMat("FrostStone", new Color(0.66f, 0.72f, 0.8f), 0.4f, TextureForge.Kind.Rock, 4f, 1.1f);
+        a.frostStone = TriMat("FrostStone", new Color(0.92f, 0.95f, 1.0f), 0.4f, TextureForge.Kind.Rock, 4f, 1.1f);
         a.crystal = Mat("Crystal", new Color(0.22f, 0.42f, 0.58f), 0.25f, 0.96f, new Color(0.05f, 0.2f, 0.38f));
         a.pineLeaf = Mat("PineLeaf", new Color(0.1f, 0.2f, 0.16f), 0f, 0.1f);
         a.bark = TriMat("Bark", new Color(0.36f, 0.26f, 0.2f), 0.2f, TextureForge.Kind.Rock, 1.2f, 1.4f);
-        a.obsidian = TriMat("Obsidian", new Color(0.16f, 0.14f, 0.19f), 0.85f, TextureForge.Kind.Rock, 5f, 0.9f, 0.2f);
-        a.stormStone = TriMat("StormStone", new Color(0.46f, 0.44f, 0.54f), 0.4f, TextureForge.Kind.Ashlar, 4f, 1f);
+        a.obsidian = TriMat("Obsidian", new Color(0.42f, 0.4f, 0.48f), 0.85f, TextureForge.Kind.Rock, 5f, 0.9f, 0.2f);
+        a.stormStone = TriMat("StormStone", new Color(0.86f, 0.85f, 0.95f), 0.4f, TextureForge.Kind.Ashlar, 4f, 1f);
         a.stormRune = Mat("StormRune", new Color(0.2f, 0.16f, 0.4f), 0f, 0.5f, new Color(0.35f, 0.25f, 1.0f));
         a.cloud = Mat("Cloud", new Color(0.32f, 0.3f, 0.42f), 0f, 0f);
+        a.wood = TriMat("Wood", new Color(0.72f, 0.56f, 0.4f), 0.2f, TextureForge.Kind.Bark, 2.2f, 1f);
+        a.roof = TriMat("RoofTile", new Color(0.72f, 0.5f, 0.42f), 0.35f, TextureForge.Kind.RoofTile, 3f, 1f);
         a.sky = SkyMat();
         a.worldMats = worldMats.Select(w => w.Item1).ToArray();
         a.worldTiling = worldMats.Select(w => w.Item2).ToArray();
         worldMats.Clear();
+        a.treeBark = BarkMat();
+        a.water = WaterMat();
+        a.terrain = ShaderMat("Terrain", "BladeOfAsh/Terrain", TextureForge.Get(TextureForge.Kind.Ground).albedo);
+        a.terrain.SetTexture("_RockTex", TextureForge.Get(TextureForge.Kind.Rock).albedo);
+        a.leaves = ShaderMat("Leaves", "BladeOfAsh/Foliage", FoliageForge.Get(FoliageForge.Kind.Leaves));
+        a.needles = ShaderMat("Needles", "BladeOfAsh/Foliage", FoliageForge.Get(FoliageForge.Kind.Pine));
+        a.grass = ShaderMat("Grass", "BladeOfAsh/Foliage", FoliageForge.Get(FoliageForge.Kind.Grass));
+        a.grass.SetFloat("_Wind", 0.16f);
+        a.ivy = ShaderMat("Ivy", "BladeOfAsh/Foliage", FoliageForge.Get(FoliageForge.Kind.Ivy));
+        a.ivy.SetFloat("_Wind", 0.03f);
 
         // Heroes
         a.heroSkin = Mat("HeroSkin", new Color(0.62f, 0.45f, 0.36f), 0f, 0.35f);
@@ -130,7 +142,7 @@ public static class SceneBuilder
         cam.backgroundColor = new Color(0.2f, 0.1f, 0.08f);
         cam.fieldOfView = 60f;
         cam.nearClipPlane = 0.1f;
-        cam.farClipPlane = 260f;
+        cam.farClipPlane = 600f;
         camGo.AddComponent<AudioListener>();
         cam.allowHDR = true;
         SetupPostFX(camGo);
@@ -211,22 +223,22 @@ public static class SceneBuilder
         AssetDatabase.CreateAsset(profile, path);
 
         var bloom = Add<Bloom>(profile);
-        bloom.intensity.Override(1.3f); bloom.threshold.Override(1.15f); bloom.softKnee.Override(0.55f); bloom.diffusion.Override(8f);
+        bloom.intensity.Override(0.9f); bloom.threshold.Override(1.2f); bloom.softKnee.Override(0.55f); bloom.diffusion.Override(8f);
         var cg = Add<ColorGrading>(profile);
         cg.gradingMode.Override(GradingMode.HighDefinitionRange);
         cg.tonemapper.Override(Tonemapper.ACES);
-        cg.postExposure.Override(0.45f);
-        cg.contrast.Override(16f);
-        cg.saturation.Override(-10f);
-        cg.temperature.Override(6f);
-        cg.gamma.Override(new Vector4(1f, 1f, 1f, -0.05f));
+        cg.postExposure.Override(0.4f);
+        cg.contrast.Override(8f);
+        cg.saturation.Override(-4f);
+        cg.temperature.Override(3f);
+        cg.gamma.Override(new Vector4(1f, 1f, 1f, 0.04f));
         var ao = Add<AmbientOcclusion>(profile);
         ao.mode.Override(AmbientOcclusionMode.MultiScaleVolumetricObscurance);
         ao.intensity.Override(0.9f); ao.thicknessModifier.Override(1.4f);
         var vig = Add<Vignette>(profile);
-        vig.intensity.Override(0.36f); vig.smoothness.Override(0.45f); vig.roundness.Override(0.9f);
+        vig.intensity.Override(0.2f); vig.smoothness.Override(0.45f); vig.roundness.Override(0.9f);
         var grain = Add<Grain>(profile);
-        grain.intensity.Override(0.16f); grain.size.Override(0.7f); grain.colored.Override(false);
+        grain.intensity.Override(0.05f); grain.size.Override(0.7f); grain.colored.Override(false);
         var ca = Add<ChromaticAberration>(profile);
         ca.intensity.Override(0.06f);
         AssetDatabase.SaveAssets();
@@ -314,6 +326,8 @@ public static class SceneBuilder
             new[] { "Boss0",   AN+"|MIdle", AN+"|MRun",    K+"|Attack2",  K+"|Heavy",      AN+"|Roar",   AN+"|MDeath" },
             new[] { "Boss1",   AN+"|MIdle", AN+"|FastRun", K+"|Attack1",  AN+"|Cast2",     AN+"|Cast",   AN+"|Death" },
             new[] { "Boss2",   AN+"|MIdle", AN+"|MRun",    K+"|Attack3",  K+"|Heavy",      AN+"|Cast2",  AN+"|MDeath" },
+            new[] { "Boss3",   K+"|Idle",   K+"|Run",      K+"|Attack1",  K+"|Heavy",      AN+"|Cast",   K+"|Death" },   // Morvain
+            new[] { "Boss4",   K+"|Idle",   K+"|Run",      K+"|Attack3",  K+"|Heavy",      AN+"|Cast2",  K+"|Death" },   // Aurelion
         };
         a.enemyModels = new GameObject[sets.Length];
         a.enemyControllers = new RuntimeAnimatorController[sets.Length];
@@ -434,11 +448,47 @@ public static class SceneBuilder
         return m;
     }
 
+    // Material using one of our own shaders (instanced, so hundreds of trees stay cheap).
+    static Material ShaderMat(string name, string shader, Texture2D tex)
+    {
+        string path = $"{MatDir}/{name}.mat";
+        var sh = Shader.Find(shader);
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
+        m.shader = sh; m.mainTexture = tex; m.enableInstancing = true;
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    static Material BarkMat()
+    {
+        var (alb, nrm) = TextureForge.Get(TextureForge.Kind.Bark);
+        var m = Mat("TreeBark", new Color(0.62f, 0.5f, 0.4f), 0f, 0.12f);
+        m.mainTexture = alb; m.mainTextureScale = new Vector2(2f, 1f);
+        m.SetTexture("_BumpMap", nrm); m.EnableKeyword("_NORMALMAP");
+        m.enableInstancing = true;
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    static Material WaterMat()
+    {
+        var (_, nrm) = TextureForge.Get(TextureForge.Kind.Water);
+        var m = Mat("Water", new Color(0.12f, 0.3f, 0.33f), 0.1f, 0.93f);
+        m.SetTexture("_BumpMap", nrm); m.SetFloat("_BumpScale", 1.2f); m.EnableKeyword("_NORMALMAP");
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
     static Material SkyMat()
     {
         string path = $"{MatDir}/Sky.mat";
         var m = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (m == null) { m = new Material(Shader.Find("Skybox/Procedural")); AssetDatabase.CreateAsset(m, path); }
+        var sh = Shader.Find("BladeOfAsh/Sky");
+        if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
+        m.shader = sh;
+        m.SetTexture("_CloudTex", TextureForge.Get(TextureForge.Kind.Cloud).albedo);
+        EditorUtility.SetDirty(m);
         return m;
     }
 

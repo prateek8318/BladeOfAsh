@@ -97,13 +97,33 @@ public static class FX
         return ps;
     }
 
+    static Mesh ringMesh;
+    static Mesh RingMesh()
+    {
+        if (ringMesh != null) return ringMesh;
+        const int n = 48;
+        var v = new Vector3[n * 2]; var nr = new Vector3[n * 2]; var t = new int[n * 6];
+        for (int i = 0; i < n; i++)
+        {
+            float a = i / (float)n * Mathf.PI * 2f;
+            var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 0.5f;
+            v[i * 2] = d * 0.9f; v[i * 2 + 1] = d; nr[i * 2] = nr[i * 2 + 1] = Vector3.up;
+            int p = i * 2, q = (i + 1) % n * 2;
+            t[i * 6] = p; t[i * 6 + 1] = q; t[i * 6 + 2] = p + 1; t[i * 6 + 3] = p + 1; t[i * 6 + 4] = q; t[i * 6 + 5] = q + 1;
+        }
+        ringMesh = new Mesh { name = "ShockRing", vertices = v, normals = nr, triangles = t };
+        return ringMesh;
+    }
+
     public static void Ring(Vector3 pos, Material mat, float radius, float duration)
     {
         if (mat == null) return;
         var g = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         Object.DestroyImmediate(g.GetComponent<Collider>());
         g.transform.position = new Vector3(pos.x, 0.05f, pos.z);
+        g.GetComponent<MeshFilter>().sharedMesh = RingMesh(); // a thin shockwave band, not a solid disc
         g.GetComponent<Renderer>().sharedMaterial = mat;
+        g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         var r = g.AddComponent<ExpandingRing>();
         r.radius = radius; r.duration = duration;
     }
