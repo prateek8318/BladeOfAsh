@@ -42,7 +42,7 @@ public class ThirdPersonCamera : MonoBehaviour
         if (cineActive)
         {
             float dt = Time.unscaledDeltaTime;
-            if (cineCut) { transform.position = cinePos; cineCut = false; }
+            if (cineCut) { transform.position = cinePos; transform.rotation = Quaternion.LookRotation((cineLook - cinePos).normalized); cineCut = false; } // a cut changes place and direction at once
             else transform.position = Vector3.Lerp(transform.position, cinePos, 1f - Mathf.Exp(-cineSmooth * dt));
             var want = Quaternion.LookRotation((cineLook - transform.position).normalized);
             transform.rotation = Quaternion.Slerp(transform.rotation, want, 1f - Mathf.Exp(-cineSmooth * 1.4f * dt));

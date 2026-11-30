@@ -3,7 +3,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 // The journey: instead of one round arena, each realm is a winding path of areas joined by ravines.
-// Start -> five combat areas (missions 1-5, each locks its gates while you fight) -> the great gate,
+// Start -> five combat areas (missions 1-5, each locks its gates while you fight) with two large open
+// wilds and an escape road between them (see MapBuilder.Wilds) -> the great gate,
 // which leads into the realm's boss arena (the original arena at the world origin).
 public class JourneyZone
 {
@@ -36,12 +37,14 @@ public static partial class MapBuilder
 
     // Corridors that cross a gorge on a broken bridge.
     static bool IsBridge(int corridor) => corridor == 1 || corridor == 3;
+    const int EscapeCorridor = 6;                         // the long road between battles 4 and 5
+    static readonly int[] Battles = { 1, 3, 4, 6, 7 };    // which areas along the path are battles
 
     static void BuildJourney(int map)
     {
         var A = GameAssets.I;
         jmap = map;
-        Zones.Clear();
+        Zones.Clear(); ClearWilds();
         theme = map switch
         {
             1 => new Theme { floor = A.snow, wall = A.frostStone, wall2 = A.stormStone, accent = A.frostGlow, light = new Color(0.45f, 0.8f, 1f), wallMin = 6f, wallMax = 8f },
@@ -53,15 +56,17 @@ public static partial class MapBuilder
 
         // ---- layout: a meandering line of area centres, far from the boss arena
         var centers = new List<Vector3>(); var radii = new List<float>();
-        var c = new Vector3(0, 0, -1500f) /* beyond the far clip, so the journey and arena landscapes never meet */;
+        var c = new Vector3(0, 0, -1900f) /* beyond the far clip, so the journey and arena landscapes never meet */;
         float heading = 0f;
         centers.Add(c); radii.Add(10f);
-        for (int i = 1; i <= 6; i++)
+        // in order: start, battle 1, wilds, battles 2-3, wilds, battle 4, escape road, battle 5, great gate
+        float[] size = { 10f, 15.5f, 42f, 15.5f, 15.5f, 36f, 17f, 15.5f, 12f };
+        for (int i = 1; i < size.Length; i++)
         {
-            heading = Mathf.Clamp(heading + R(-42f, 42f), -65f, 65f);
-            float spacing = i == 1 ? 40f : i == 6 ? 48f : R(50f, 58f) + (IsBridge(i - 1) ? 34f : 0f);
-            c += Quaternion.Euler(0, heading, 0) * Vector3.forward * spacing;
-            centers.Add(c); radii.Add(i == 6 ? 12f : i == 4 ? 17f : 15.5f);
+            heading = Mathf.Clamp(heading + R(-36f, 36f), -50f, 50f);
+            float road = i == EscapeCorridor + 1 ? 135f : i == 1 || i == size.Length - 1 ? 18f : R(20f, 27f) + (IsBridge(i - 1) ? 34f : 0f);
+            c += Quaternion.Euler(0, heading, 0) * Vector3.forward * (size[i - 1] + size[i] + road);
+            centers.Add(c); radii.Add(size[i]);
         }
 
         var barriers = new Barrier[centers.Count, 2]; // [area, 0=entry 1=exit]
@@ -72,8 +77,8 @@ public static partial class MapBuilder
             Vector3? toNext = i < centers.Count - 1 ? (centers[i + 1] - centers[i]).normalized : (Vector3?)null;
             if (toPrev.HasValue) openings.Add(toPrev.Value);
             if (toNext.HasValue) openings.Add(toNext.Value);
-            Area(centers[i], radii[i], openings, i);
-            bool combat = i >= 1 && i <= 5;
+            bool wild = i == 2 || i == 5, combat = System.Array.IndexOf(Battles, i) >= 0;
+            Area(centers[i], radii[i], openings, i, wild);
             if (toPrev.HasValue) Gatehouse(centers[i] + toPrev.Value * (radii[i] + 1.2f), toPrev.Value);
             if (toNext.HasValue) Gatehouse(centers[i] + toNext.Value * (radii[i] + 1.2f), toNext.Value);
             if (combat)
@@ -81,15 +86,25 @@ public static partial class MapBuilder
                 barriers[i, 0] = Gate(centers[i] + toPrev.Value * (radii[i] + 0.6f), toPrev.Value, false);
                 barriers[i, 1] = Gate(centers[i] + toNext.Value * (radii[i] + 0.6f), toNext.Value, true);
             }
+            if (wild)
+            {
+                Wilds.Add(new WildsArea
+                {
+                    name = Quests.WildsName[map][Wilds.Count], center = centers[i], radius = radii[i],
+                    exit = Gate(centers[i] + toNext.Value * (radii[i] + 0.6f), toNext.Value, true),
+                });
+                if (i == 2) SearchField(centers[i], radii[i], openings); else ClimbTower(centers[i], radii[i], openings);
+            }
             if (i < centers.Count - 1) Corridor(centers[i], radii[i], centers[i + 1], radii[i + 1], i);
         }
 
-        for (int i = 1; i <= 5; i++)
+        for (int z = 0; z < Battles.Length; z++)
         {
+            int i = Battles[z];
             var toPrev = (centers[i - 1] - centers[i]).normalized;
             Zones.Add(new JourneyZone
             {
-                name = ZoneNames[map][i - 1], center = centers[i], radius = radii[i],
+                name = ZoneNames[map][z], center = centers[i], radius = radii[i],
                 entryPoint = centers[i] + toPrev * (radii[i] + 7f),
                 entry = barriers[i, 0], exit = barriers[i, 1],
             });
@@ -103,18 +118,22 @@ public static partial class MapBuilder
         GatePos = last + gdir * 6f;
         GreatGate(GatePos + gdir * 2.5f, gdir);
         JourneyLand(centers, radii);
+        BuildCamp();
     }
 
     // ---------------------------------------------------------------- pieces
-    static void Area(Vector3 center, float r, List<Vector3> openings, int index)
+    static void Area(Vector3 center, float r, List<Vector3> openings, int index, bool wild)
     {
         var A = GameAssets.I;
         // floor (collider) + a round decorative inlay
         Solid(PrimitiveType.Cube, root, center + Vector3.down * 0.5f, new Vector3(r * 2f + 7f, 1f, r * 2f + 7f), theme.floor).GetComponent<Renderer>().enabled = false;
         Deco(PrimitiveType.Cylinder, root, center + Vector3.down * 0.5f, new Vector3(r * 2f + 9f, 0.5f, r * 2f + 9f), theme.floor); // round to the eye, square to walk on
-        Deco(PrimitiveType.Cylinder, root, center + Vector3.up * 0.01f, new Vector3(r * 1.3f, 0.005f, r * 1.3f), theme.wall2);
-        Deco(PrimitiveType.Cylinder, root, center + Vector3.up * 0.015f, new Vector3(r * 1.22f, 0.005f, r * 1.22f), theme.floor);
-        for (int k = 0; k < 6; k++) // glowing seams radiating from the centre
+        if (!wild)
+        {
+            Deco(PrimitiveType.Cylinder, root, center + Vector3.up * 0.01f, new Vector3(r * 1.3f, 0.005f, r * 1.3f), theme.wall2);
+            Deco(PrimitiveType.Cylinder, root, center + Vector3.up * 0.015f, new Vector3(r * 1.22f, 0.005f, r * 1.22f), theme.floor);
+        }
+        for (int k = 0; k < (wild ? 0 : 6); k++) // glowing seams radiating from the centre
         {
             float a = k / 6f * 360f + R(-10f, 10f);
             var dir = Quaternion.Euler(0, a, 0) * Vector3.forward;
@@ -149,7 +168,7 @@ public static partial class MapBuilder
         });
 
         // lights: braziers / crystals / rods around the edge
-        int lights = index == 0 ? 2 : 4;
+        int lights = index == 0 ? 2 : wild ? 8 : 4;
         for (int k = 0; k < lights; k++)
         {
             float a = (k + 0.5f) / lights * 360f + R(-15f, 15f);
@@ -195,16 +214,17 @@ public static partial class MapBuilder
             var path = Deco(PrimitiveType.Cube, root, mid + Vector3.up * 0.01f, new Vector3(width * 0.55f, 0.02f, len), theme.wall2);
             path.rotation = rot;
             RoadWalls(pa + d * 4f, pb - d * 4f, rot, width * 0.5f);
+            if (index == EscapeCorridor) EscapeRoad(pa, pb, rot);
         }
 
         // something to find on the way: an Ember Chest against one wall, and a light to walk toward
-        if (index >= 0 && index < 5)
+        if (index >= 0 && index < EscapeCorridor)
         {
             int side = rnd.NextDouble() < 0.5 ? -1 : 1;
             var cpos = Vector3.Lerp(pa, pb, bridge ? 0.22f : R(0.35f, 0.65f)) + right * side * (bridge ? 2.5f : width * 0.5f - 1.1f);
-            EmberChest.Create(root, cpos, Quaternion.LookRotation(-right * side), theme.accent, theme.light);
+            EmberChest.Create(root, cpos, Quaternion.LookRotation(-right * side), theme.accent, theme.light, $"chest_{jmap}_{index}");
         }
-        if (bridge) return;
+        if (bridge || index == EscapeCorridor) return;
         if (jmap == 1) CrystalCluster(Vector3.Lerp(pa, pb, 0.5f) - right * (width * 0.5f - 0.8f));
         else Brazier(Vector3.Lerp(pa, pb, 0.5f) - right * (width * 0.5f - 0.9f));
         Shaft(Vector3.Lerp(pa, pb, R(0.3f, 0.7f)), R(24f, 32f), R(2.5f, 4f));
@@ -377,14 +397,16 @@ public class Barrier : MonoBehaviour
 public class EmberChest : MonoBehaviour
 {
     public static int opened;
+    string id;
     Transform lid; Light glow; bool open; float t;
 
-    public static void Create(Transform parent, Vector3 pos, Quaternion rot, Material accent, Color light)
+    public static void Create(Transform parent, Vector3 pos, Quaternion rot, Material accent, Color light, string id)
     {
         var A = GameAssets.I;
         var go = new GameObject("EmberChest"); go.transform.SetParent(parent, false);
         go.transform.position = pos; go.transform.rotation = rot;
         var c = go.AddComponent<EmberChest>();
+        c.id = id; c.open = SaveGame.IsFound(id); // already looted in this story
         Transform P(Transform par, Vector3 lp, Vector3 sc, Material m)
         {
             var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -440,6 +462,7 @@ public class EmberChest : MonoBehaviour
             reward = "+8% DAMAGE";
         }
         opened++;
+        SaveGame.MarkFound(id);
         GameManager.I?.ShowMessage("EMBER CHEST", 1.6f);
         GameManager.I?.ShowWeapon(reward);
     }

@@ -93,6 +93,25 @@ public static class Story
             "They will sing about you in every hall of Emberhold:\nthe one who walked through fire, frost and storm, who came home to a traitor,\nand who looked a god in the eye and did not kneel.\n\nTHE END"),
     };
 
+    // How the road ended, shaped by what was said at the campfires.
+    public enum Bond { Together, Friends, Alone }
+    public static StoryPage BondPage(int hero, Bond b)
+    {
+        string partner = hero == Campfire.Ysra ? "Kael" : "Ysra";
+        switch (b)
+        {
+            case Bond.Together:
+                return new StoryPage("TWO LANTERNS",
+                    partner + " was waiting at the gate, with two lanterns and no speech prepared.\nThey walked home slowly, hand in hand, with the whole of the evening ahead of them.\n\nFor once, nobody needed saving.");
+            case Bond.Friends:
+                return new StoryPage("THREE CHAMPIONS",
+                    "Every year, on the first night of spring, three old friends light a fire on the hill above the city.\nThe soup is still terrible.\n\nNone of them has ever missed a year.");
+            default:
+                return new StoryPage("THE OPEN ROAD",
+                    "By morning the champion's place beside the fire was empty, and the ashes were still warm.\nSome people are made for roads.\n\nBut the others left a light in the window, just in case.");
+        }
+    }
+
     public static readonly string[] Credits =
     {
         "BLADE OF ASH",

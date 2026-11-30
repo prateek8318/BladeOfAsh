@@ -108,11 +108,23 @@ public static class VoiceForge
         }
         foreach (var chapter in Missions.All)
             foreach (var m in chapter) { foreach (var l in m.intro) Line(l); foreach (var l in m.outro) Line(l); }
+        foreach (var realm in Quests.All)
+            foreach (var q in realm)
+            {
+                foreach (var l in q.intro) Line(l);
+                foreach (var l in q.memories) Line("MEMORY|" + l);
+                foreach (var l in q.outro) Line(l);
+            }
+        foreach (var b in Campfire.AllBeats())
+        {
+            foreach (var l in b.lines) Line(l);
+            foreach (var c in b.choices) { Line("HERO|" + c.say); foreach (var l in c.reply) Line(l); }
+        }
         foreach (var l in BossDefs.Taunt) Line(l);
         foreach (var l in BossDefs.LastWords) Line(l);
 
         var pages = new List<StoryPage>();
-        for (int h = 0; h < HeroDef.All.Length; h++) { pages.AddRange(Story.Prologue(h)); pages.AddRange(Story.Ending(h)); }
+        for (int h = 0; h < HeroDef.All.Length; h++) { pages.AddRange(Story.Prologue(h)); pages.AddRange(Story.Ending(h)); foreach (Story.Bond b in System.Enum.GetValues(typeof(Story.Bond))) pages.Add(Story.BondPage(h, b)); }
         for (int m = 0; m < 6; m++) { pages.Add(Story.ChapterIntro(m)); pages.Add(Story.ChapterOutro(m)); }
         foreach (var p in pages) list.Add(("NARRATOR", p.body));
         return list;

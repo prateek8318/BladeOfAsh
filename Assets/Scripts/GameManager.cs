@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-public class GameManager : MonoBehaviour
+public partial class GameManager : MonoBehaviour
 {
     public static GameManager I;
 
@@ -15,7 +15,7 @@ public class GameManager : MonoBehaviour
     static int carriedScore, carriedKills;
     static float carriedTime;
 
-    enum Phase { MainMenu, Select, Story, Tutorial, Explore, Countdown, Fighting, Victory, GameOver }
+    enum Phase { MainMenu, Select, Story, Tutorial, Explore, Countdown, Fighting, Victory, GameOver, Camp }
     Phase phase = Phase.MainMenu;
     bool paused;
 
@@ -59,8 +59,6 @@ public class GameManager : MonoBehaviour
     Vector3 lastSafe;
     float safeT, fade, fadeTarget;
     bool inBossArena;
-    static int checkpoint;
-    static bool fromCheckpoint;
     bool introPending;
     bool placePending; Vector3 placePos; float placeYaw;
     void PlacePlayer(Vector3 pos, float yaw)
@@ -69,10 +67,10 @@ public class GameManager : MonoBehaviour
         if (PlayerController.I != null && PlayerController.I.isActiveAndEnabled) { PlayerController.I.Teleport(pos, yaw); placePending = false; }
         else placePending = true;
     }
-    public bool HasWaypoint => phase == Phase.Explore || HasHoldTarget;
+    public bool HasWaypoint => (phase == Phase.Explore && !QuestHidesWaypoint) || HasHoldTarget;
     public Vector3 Waypoint => phase == Phase.Explore ? ExploreTarget : holdPos;
-    Vector3 ExploreTarget => waveIndex < MapBuilder.Zones.Count ? MapBuilder.Zones[waveIndex].center : MapBuilder.GatePos;
-    string ExploreTargetName => waveIndex < MapBuilder.Zones.Count ? MapBuilder.Zones[waveIndex].name : MapBuilder.GateName;
+    Vector3 ExploreTarget => quest != null ? QuestTarget : waveIndex < MapBuilder.Zones.Count ? MapBuilder.Zones[waveIndex].center : MapBuilder.GatePos;
+    string ExploreTargetName => quest != null ? QuestPlace : waveIndex < MapBuilder.Zones.Count ? MapBuilder.Zones[waveIndex].name : MapBuilder.GateName;
 
     // Menus
     enum Page { Main, Controls, Credits, WorldMap }
@@ -90,8 +88,8 @@ public class GameManager : MonoBehaviour
     bool rollingCredits;
     float creditsT;
 
-    const string SaveChapter = "boa_story_chapter", SaveHero = "boa_story_hero";
-    static int SavedChapter => PlayerPrefs.GetInt(SaveChapter, 0);
+    SaveData saved; // what CONTINUE STORY would load (refreshed with each scene)
+    int SavedChapter => saved != null ? saved.map : 0;
 
     GUIStyle big, mid, small, center, tiny, cardTitle, menuItem, storyBody, storyHead;
     Texture2D worldMap, disc, ring, arrow, gradL, gradV;
@@ -123,13 +121,17 @@ public class GameManager : MonoBehaviour
     {
         I = this;
         Time.timeScale = 1f;
+        ThirdPersonCamera.cineActive = false; // static: a campfire or cutscene may have left it on
         Enemy.All.Clear();
         if (GameAssets.I == null) GameAssets.I = GetComponent<GameAssets>();
 
         string debugScreen = null;
-        if (AutoTest.Enabled)
+        if (AutoTest.Enabled && GetComponent<AutoTest>() == null) gameObject.AddComponent<AutoTest>();
+        if (AutoTest.Enabled && !autoArgsRead) // only for the first scene, so chapter changes work as in the real game
         {
+            autoArgsRead = true;
             var args = System.Environment.GetCommandLineArgs();
+            if (System.Array.IndexOf(args, "-strong") >= 0) PlayerController.bonusDamage = 15f;
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (args[i] == "-hero") int.TryParse(args[i + 1], out SelectedHero);
@@ -139,15 +141,27 @@ public class GameManager : MonoBehaviour
             }
             SelectedHero = Mathf.Clamp(SelectedHero, 0, HeroDef.All.Length - 1);
             SelectedMap = Mathf.Clamp(SelectedMap, 0, MapDef.All.Length - 1);
-            if (GetComponent<AutoTest>() == null) gameObject.AddComponent<AutoTest>();
             skipTitle = debugScreen == null && System.Array.IndexOf(args, "-title") < 0;
         }
 
-        MapBuilder.Build(SelectedMap);
-        if (fromCheckpoint) { startWave = checkpoint; fromCheckpoint = false; }
-        else checkpoint = startWave;
+        saved = SaveGame.Peek();
+        if (AutoTest.Enabled && !autoStoryDone)
+        {
+            // -story: play (and save) as a story.  -continue: resume the autotest save.
+            var args = System.Environment.GetCommandLineArgs();
+            autoStoryDone = true;
+            if (System.Array.IndexOf(args, "-story") >= 0) { storyMode = true; SaveGame.Begin(SelectedHero); }
+            if (System.Array.IndexOf(args, "-continue") >= 0 && saved != null)
+            {
+                SaveGame.Current = saved; storyMode = true; pendingLoad = true;
+                SelectedHero = saved.hero; SelectedMap = saved.map;
+            }
+        }
 
-        if (skipTitle)
+        MapBuilder.Build(SelectedMap);
+
+        if (pendingLoad) { pendingLoad = false; skipTitle = false; LoadSaved(); }
+        else if (skipTitle)
         {
             skipTitle = false;
             score = carriedScore; kills = carriedKills; runTime = carriedTime;
@@ -164,6 +178,8 @@ public class GameManager : MonoBehaviour
         }
         if (debugScreen != null) DebugScreen(debugScreen);
     }
+
+    static bool autoStoryDone, autoArgsRead;
 
     // Used by AutoTest to screenshot menus and cutscenes:  -screen menu|select|prologue|chapter|outro|ending|credits|map|controls|pause
     void DebugScreen(string s)
@@ -184,6 +200,7 @@ public class GameManager : MonoBehaviour
             case "controls": page = Page.Controls; break;
             case "pause": BeginRun(); SetPaused(true); break;
             case "hud": BeginRun(); break;
+            case "camp": StartCamp(); break;
             case "tutorial": StartTutorial(false); break;
             case "tutorial5": StartTutorial(false); for (int k = 0; k < 9; k++) NextTutStep(); break;
         }
@@ -199,10 +216,12 @@ public class GameManager : MonoBehaviour
         else
         {
             phase = Phase.Explore;
-            for (int i = 0; i < waveIndex; i++) { MapBuilder.Zones[i].entry.SetImmediate(false); MapBuilder.Zones[i].exit.SetImmediate(false); }
+            OpenEarlierGates();
+            if (AutoTest.Enabled && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-noquest") >= 0) SetupQuest(99, 0, false);
             var z = MapBuilder.Zones[waveIndex];
-            Vector3 pos = waveIndex == 0 ? MapBuilder.StartPos : z.entryPoint;
-            float yaw = waveIndex == 0 ? MapBuilder.StartYaw : Quaternion.LookRotation(Flat(z.center - z.entryPoint)).eulerAngles.y;
+            if (quest != null) z = MapBuilder.Zones[waveIndex - 1]; // only AutoTest starts mid-realm: begin before the quest
+            Vector3 pos = waveIndex == 0 ? MapBuilder.StartPos : quest != null ? z.center : z.entryPoint;
+            float yaw = waveIndex == 0 || quest != null ? MapBuilder.StartYaw : Quaternion.LookRotation(Flat(z.center - z.entryPoint)).eulerAngles.y;
             PlacePlayer(pos, yaw);
             lastSafe = pos;
         }
@@ -247,6 +266,8 @@ public class GameManager : MonoBehaviour
         if (helpTimer > 0f && phase != Phase.MainMenu && phase != Phase.Select && !paused) helpTimer -= Time.unscaledDeltaTime;
         if (Input.GetKeyDown(KeyCode.H) && InputEnabled) helpTimer = helpTimer > 0f ? 0f : 9999f;
 
+        if (resume != null && PlayerController.I != null) ApplyResume();
+        UpdateAutosave();
         if (placePending && PlayerController.I != null) { PlayerController.I.Teleport(placePos, placeYaw); placePending = false; }
         else if (introPending && PlayerController.I != null) { introPending = false; CineRealmIntro(); }
         UpdateMusic();
@@ -292,7 +313,7 @@ public class GameManager : MonoBehaviour
                     creditsT += Time.unscaledDeltaTime;
                     if (ok || back || creditsT > Story.Credits.Length * 1.5f + 14f) BackToMenu();
                 }
-                else if (ok || Input.GetMouseButtonDown(0)) AdvanceStory(false);
+                else if (ok || Input.GetMouseButtonDown(0) || (AutoTest.Enabled && storyMode && pageTime > 5f)) AdvanceStory(false);
                 else if (back) AdvanceStory(true);
                 break;
             case Phase.Tutorial:
@@ -303,6 +324,10 @@ public class GameManager : MonoBehaviour
                 if (back) { SetPaused(true); break; }
                 runTime += Time.deltaTime;
                 UpdateExplore();
+                break;
+            case Phase.Camp:
+                if (back) { SetPaused(true); break; }
+                UpdateCamp(up, down, ok);
                 break;
             case Phase.Countdown:
                 if (back) { SetPaused(true); break; }
@@ -327,7 +352,7 @@ public class GameManager : MonoBehaviour
                 }
                 if (waveIndex >= Waves.Length - 1)
                 {
-                    if (pending.Count == 0 && Enemy.All.Count == 0) { phase = Phase.Victory; victoryTime = 0f; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+                    if (pending.Count == 0 && Enemy.All.Count == 0) { phase = Phase.Victory; victoryTime = 0f; SaveStage("victory", SelectedMap); Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
                 }
                 else UpdateMission();
                 break;
@@ -349,7 +374,7 @@ public class GameManager : MonoBehaviour
             case Phase.GameOver:
                 deathT += Time.unscaledDeltaTime;
                 if (deathT < 2.5f) break;
-                if (Input.GetKeyDown(KeyCode.Return)) Retry();
+                if (Input.GetKeyDown(KeyCode.Return)) RiseAgain();
                 if (Input.GetKeyDown(KeyCode.M)) BackToMenu();
                 break;
         }
@@ -359,7 +384,7 @@ public class GameManager : MonoBehaviour
     string[] MenuItems()
     {
         var l = new List<string>();
-        if (SavedChapter > 0 && SavedChapter < MapDef.All.Length) l.Add("CONTINUE STORY");
+        if (saved != null) l.Add("CONTINUE STORY");
         l.Add("NEW STORY"); l.Add("TRAINING"); l.Add("FREE BATTLE"); l.Add("WORLD MAP"); l.Add("CONTROLS"); l.Add("CREDITS"); l.Add("QUIT");
         return l.ToArray();
     }
@@ -370,11 +395,7 @@ public class GameManager : MonoBehaviour
         switch (item)
         {
             case "CONTINUE STORY":
-                storyMode = true;
-                SelectedHero = Mathf.Clamp(PlayerPrefs.GetInt(SaveHero, 0), 0, HeroDef.All.Length - 1);
-                PlayerController.I?.ApplyHero(SelectedHero);
-                PickMap(SavedChapter);
-                StartStory(new[] { Story.ChapterIntro(SelectedMap) }, BeginRun);
+                ContinueStory();
                 break;
             case "NEW STORY": storyMode = true; PickMap(0); phase = Phase.Select; break;
             case "FREE BATTLE": storyMode = false; phase = Phase.Select; break;
@@ -391,6 +412,8 @@ public class GameManager : MonoBehaviour
         SFX.Play(SFX.S.Boom, 0.5f, 1.1f);
         if (storyMode)
         {
+            SaveGame.Begin(SelectedHero);
+            saved = SaveGame.Current;
             StartStory(Story.Prologue(SelectedHero), () => StartTutorial(true));
         }
         else BeginRun();
@@ -404,19 +427,27 @@ public class GameManager : MonoBehaviour
         {
             if (last)
             {
-                PlayerPrefs.DeleteKey(SaveChapter); PlayerPrefs.Save();
+                var finale = new List<StoryPage>(Story.Ending(SelectedHero));
+                finale.Insert(finale.Count - 1, Story.BondPage(SelectedHero, RoadsEnd()));
                 endingMusic = true;
-                StartStory(Story.Ending(SelectedHero), () => { rollingCredits = true; creditsT = 0f; endingMusic = true; phase = Phase.Story; });
+                StartStory(finale.ToArray(), () => { SaveGame.Finish(); rollingCredits = true; creditsT = 0f; endingMusic = true; phase = Phase.Story; });
             }
             else
             {
-                PlayerPrefs.SetInt(SaveChapter, map + 1); PlayerPrefs.SetInt(SaveHero, SelectedHero); PlayerPrefs.Save();
-                SelectedMap = map + 1;
-                Carry(true);
-                pendingChapterIntro = true;
-                Reload();
+                SaveStage("camp", map);
+                StartCamp();
             }
         });
+    }
+
+    // From the campfire to the next realm.
+    void NextChapter()
+    {
+        SaveStage("intro", SelectedMap + 1);
+        SelectedMap++;
+        Carry(true);
+        pendingChapterIntro = true;
+        Reload();
     }
 
     // The narrator reads each story page aloud (stops when the page turns or the story ends).
@@ -429,11 +460,9 @@ public class GameManager : MonoBehaviour
     // Queue a line of in-game dialogue ("SPEAKER|text"), e.g. a boss taunt mid-fight.
     public void Say(string line) { if (!string.IsNullOrEmpty(line)) dialogue.Enqueue(line); }
 
-    void Retry(bool useCheckpoint = true)
+    void RestartRealm()
     {
         Time.timeScale = 1f;
-        fromCheckpoint = useCheckpoint;
-        if (!useCheckpoint) checkpoint = 0;
         skipTitle = true; pendingChapterIntro = false;
         carriedScore = 0; carriedKills = 0; carriedTime = 0;
         Reload();
@@ -441,6 +470,8 @@ public class GameManager : MonoBehaviour
 
     void BackToMenu()
     {
+        Autosave();
+        SaveGame.Current = null;
         Time.timeScale = 1f;
         storyMode = false; pendingChapterIntro = false;
         PlayerController.bonusHealth = 0f; PlayerController.bonusDamage = 0f; EmberChest.opened = 0;
@@ -453,6 +484,7 @@ public class GameManager : MonoBehaviour
         paused = p;
         pauseIndex = 0; pauseControls = false;
         Time.timeScale = p ? 0f : 1f;
+        if (p) Autosave();
         Cursor.lockState = p ? CursorLockMode.None : CursorLockMode.Locked;
         Cursor.visible = p;
         SFX.Play(SFX.S.Throw, 0.3f, p ? 0.7f : 1.2f);
@@ -476,7 +508,7 @@ public class GameManager : MonoBehaviour
         switch (i)
         {
             case 0: SetPaused(false); break;
-            case 1: Retry(false); break;
+            case 1: if (phase == Phase.Camp) SetPaused(false); else RestartRealm(); break; // a campfire has nothing to restart
             case 2: pauseControls = true; break;
             case 3: BackToMenu(); break;
             case 4: Application.Quit(); break;
@@ -507,7 +539,6 @@ public class GameManager : MonoBehaviour
     void Carry(bool next)
     {
         skipTitle = next;
-        checkpoint = 0; fromCheckpoint = false;
         carriedScore = next ? score : 0;
         carriedKills = next ? kills : 0;
         carriedTime = next ? runTime : 0f;
@@ -537,13 +568,15 @@ public class GameManager : MonoBehaviour
         mission = Missions.Get(SelectedMap, waveIndex);
         countdown = 3f;
         if (waveIndex > 0 && waveIndex != startWave) PlayerController.I?.health.Heal(40f);
-        foreach (var l in mission.intro) dialogue.Enqueue(l);
+        SetupQuest(0, 0, false);
+        if (quest == null) foreach (var l in mission.intro) dialogue.Enqueue(l); // otherwise heard once the quests are done
     }
 
     // ================================================================ Journey
     void UpdateExplore()
     {
         var p = PlayerController.I; if (p == null) return;
+        if (quest != null) { UpdateQuest(p); return; }
         var pp = Flat(p.transform.position);
         if (waveIndex < MapBuilder.Zones.Count)
         {
@@ -571,9 +604,9 @@ public class GameManager : MonoBehaviour
         SFX.Play(SFX.S.Spawn, 0.8f, 0.5f);
         yield return new WaitForSecondsRealtime(0.7f);
         EnterBossArena(true);
-        checkpoint = waveIndex;
         yield return new WaitForSecondsRealtime(0.35f);
         fadeTarget = 0f;
+        Autosave();
     }
 
     void EnterBossArena(bool announce)
@@ -593,7 +626,7 @@ public class GameManager : MonoBehaviour
         if (p == null || !(phase == Phase.Explore || phase == Phase.Countdown || phase == Phase.Fighting)) return;
         safeT -= Time.deltaTime;
         var pos = p.transform.position;
-        if (safeT <= 0f && pos.y > -0.3f && pos.y < 0.6f) { lastSafe = pos; safeT = 0.5f; }
+        if (safeT <= 0f && pos.y > -0.3f && p.Grounded) { lastSafe = pos; safeT = 0.5f; }
         if (pos.y < -8f) { p.Teleport(phase == Phase.Explore ? lastSafe : arenaCenter + Vector3.back * 3f, p.transform.eulerAngles.y); p.health.TakeDamage(new DamageInfo { amount = 10f, source = pos }); }
         // enemies that somehow leave the fight are pulled back in
         foreach (var e in Enemy.All)
@@ -754,7 +787,7 @@ public class GameManager : MonoBehaviour
         }
         phase = Phase.Explore;
         NextWave();
-        checkpoint = waveIndex;
+        Autosave();
     }
 
     void BuildHoldMarker()
@@ -865,6 +898,7 @@ public class GameManager : MonoBehaviour
         }
         if (phase == Phase.Explore && !cineActive)
         {
+            if (quest != null) { DrawQuestUI(w, h); return; }
             var pl = PlayerController.I;
             float dist = pl != null ? Vector3.Distance(Flat(pl.transform.position), Flat(ExploreTarget)) : 0f;
             Shadowed(new Rect(0, 24, w, 24), waveIndex < MapBuilder.Zones.Count ? $"NEXT  ·  MISSION {waveIndex + 1}: {mission.title}" : "THE FINAL TRIAL", new GUIStyle(center) { fontSize = 15, fontStyle = FontStyle.Bold }, new Color(1f, 0.75f, 0.4f, 0.95f));
@@ -964,6 +998,8 @@ public class GameManager : MonoBehaviour
 
     public void OnPlayerDied()
     {
+        if (phase == Phase.Victory || phase == Phase.GameOver) return;
+        fellDuring = phase;
         phase = Phase.GameOver;
         deathT = 0f;
         CinePlayerDeath();
@@ -1585,6 +1621,11 @@ public class GameManager : MonoBehaviour
             case Phase.MainMenu: DrawMainMenu(w, h); return;
             case Phase.Select: DrawSelect(w, h); return;
             case Phase.Story: DrawStory(w, h); return;
+            case Phase.Camp:
+                DrawCamp(w, h);
+                if (fade > 0.001f) Box(new Rect(0, 0, w, h), new Color(0, 0, 0, fade));
+                if (paused) DrawPause(w, h);
+                return;
         }
 
         if (!cineActive) DrawHUD(w, h, baseM);
@@ -1599,7 +1640,7 @@ public class GameManager : MonoBehaviour
             Glow(new Rect(0, h * 0.3f, w, 90), head, big, win ? new Color(1f, 0.8f, 0.3f) : new Color(0.9f, 0.15f, 0.1f));
             int mins = Mathf.FloorToInt(runTime / 60f), secs = Mathf.FloorToInt(runTime % 60f);
             Shadowed(new Rect(0, h * 0.3f + 90, w, 40), $"Score {score:N0}   ·   Kills {kills}   ·   Time {mins}:{secs:00}", mid, Color.white);
-            string next = win ? (last ? "ENTER  play again from the first realm" : $"ENTER  journey on to {MapDef.All[SelectedMap + 1].name}") : "ENTER  rise again from the last checkpoint";
+            string next = win ? (last ? "ENTER  play again from the first realm" : $"ENTER  journey on to {MapDef.All[SelectedMap + 1].name}") : "ENTER  rise again, right where you fell";
             Shadowed(new Rect(0, h * 0.3f + 150, w, 40), next, mid, new Color(1, 1, 1, 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 4f)));
             Shadowed(new Rect(0, h * 0.3f + 195, w, 30), "M  main menu", center, new Color(1, 1, 1, 0.6f));
         }
@@ -1665,8 +1706,8 @@ public class GameManager : MonoBehaviour
             Shadowed(new Rect(r.x + (sel ? 14 : 0), r.y, r.width, r.height), items[i], menuItem, sel ? Color.white : new Color(1, 1, 1, 0.55f));
             if (Clicked(r)) { menuIndex = i; ChooseMenu(items[i]); }
         }
-        if (SavedChapter > 0 && SavedChapter < MapDef.All.Length)
-            Shadowed(new Rect(x, y + items.Length * 58 + 6, 600, 24), $"Saved: Chapter {SavedChapter + 1} — {MapDef.All[SavedChapter].name}  ·  {HeroDef.All[Mathf.Clamp(PlayerPrefs.GetInt(SaveHero, 0), 0, 2)].title}", small, new Color(1f, 0.8f, 0.5f, 0.75f));
+        if (saved != null)
+            Shadowed(new Rect(x, y + items.Length * 58 + 6, 600, 24), $"Saved: Chapter {SavedChapter + 1} — {MapDef.All[SavedChapter].name}  ·  {HeroDef.All[saved.hero].title}", small, new Color(1f, 0.8f, 0.5f, 0.75f));
 
         var hero = HeroDef.All[SelectedHero];
         Shadowed(new Rect(w - 520, h - 110, 480, 34), hero.title.ToUpper(), new GUIStyle(mid) { alignment = TextAnchor.MiddleRight, fontSize = 28 }, hero.accent);
@@ -1698,7 +1739,7 @@ public class GameManager : MonoBehaviour
         Box(new Rect(0, 0, w, h * 0.17f), new Color(0, 0, 0, 0.45f));
         Embers(w, h, 40, 0.5f);
         Glow(new Rect(0, h * 0.025f, w, 80), storyMode ? "NEW STORY" : "FREE BATTLE", new GUIStyle(big) { fontSize = 60 }, new Color(1f, 0.55f, 0.2f));
-        Shadowed(new Rect(0, h * 0.025f + 70, w, 30), storyMode ? "Your journey begins in the Cinder Colosseum" : "Three heroes  ·  Three weapons  ·  Three realms  ·  Three tyrants", center, new Color(1, 1, 1, 0.8f));
+        Shadowed(new Rect(0, h * 0.025f + 70, w, 30), storyMode ? (saved != null ? "Starting a new story replaces your saved one" : "Your journey begins in the Cinder Colosseum") : "Three heroes  ·  Three weapons  ·  Three realms  ·  Three tyrants", center, new Color(1, 1, 1, 0.8f));
 
         float cw = Mathf.Min(330f, (w - 120f) / 3f), ch = 150f, gap = 18f;
         float cx = (w - (cw * 3 + gap * 2)) * 0.5f, cy = h * (storyMode ? 0.56f : 0.47f);
@@ -2000,6 +2041,7 @@ public class GameManager : MonoBehaviour
             }
         }
         RingDots(Vector3.zero, 23f, new Color(1f, 0.85f, 0.6f, 0.55f));
+        foreach (var z in MapBuilder.Wilds) RingDots(z.center, z.radius + 1f, new Color(0.6f, 1f, 0.7f, 0.45f));
         foreach (var z in MapBuilder.Zones) RingDots(z.center, z.radius + 1f, z == activeZone ? new Color(1f, 0.4f, 0.25f, 0.8f) : new Color(1f, 0.85f, 0.6f, 0.45f));
         // health orbs
         foreach (var o in HealthOrb.All)
@@ -2043,7 +2085,7 @@ public class GameManager : MonoBehaviour
         string obj = phase == Phase.Tutorial ? "OBJECTIVE: Complete your training"
             : phase == Phase.Fighting || phase == Phase.Countdown
             ? (mission != null ? "OBJECTIVE: " + mission.objective : "")
-            : phase == Phase.Explore ? "OBJECTIVE: Travel to " + ExploreTargetName
+            : phase == Phase.Explore ? "OBJECTIVE: " + (quest != null && questStarted ? quest.objective : "Travel to " + ExploreTargetName)
             : "";
         Shadowed(new Rect(x - 20, y + size + 22, 360, 22), obj, new GUIStyle(small) { fontSize = 13 }, new Color(1, 1, 1, 0.8f));
     }
@@ -2081,8 +2123,8 @@ public class GameManager : MonoBehaviour
 
     void DrawHelp(float x, float y, bool backdrop)
     {
-        if (backdrop) Box(new Rect(x - 12, y - 10, 470, 300), new Color(0, 0, 0, 0.55f));
-        GUI.Label(new Rect(x, y, 460, 300),
+        if (backdrop) Box(new Rect(x - 12, y - 10, 470, 325), new Color(0, 0, 0, 0.55f));
+        GUI.Label(new Rect(x, y, 460, 325),
             "<b>CONTROLS</b>\n" +
             "WASD  move     Shift  sprint     Mouse  camera\n" +
             "Left click  light combo   ·   Right click  heavy\n" +
@@ -2093,6 +2135,7 @@ public class GameManager : MonoBehaviour
             "   (parry a magic bolt to send it back!)\n" +
             "E  throw javelin (freezes enemies)  ·  E again = recall\n" +
             "R  unleash your ULTIMATE when the bar is full\n" +
+            "C  jump   ·   walk into wooden pegs to climb   ·   G  interact\n" +
             "Esc  pause menu    H  toggle this help", small);
     }
 }

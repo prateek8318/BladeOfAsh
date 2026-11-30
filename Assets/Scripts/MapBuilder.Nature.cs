@@ -377,7 +377,7 @@ public static partial class MapBuilder
         water.gameObject.AddComponent<RiverFlow>();
 
         int planted = 0;
-        for (int tries = 0; tries < 1600 && planted < 190; tries++)
+        for (int tries = 0; tries < 3200 && planted < 320; tries++)
         {
             float x = N(bounds.min.x + 90f, bounds.max.x - 90f), z = N(bounds.min.z + 90f, bounds.max.z - 90f);
             float d = PathDist(new Vector3(x, 0, z));

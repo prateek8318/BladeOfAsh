@@ -4,7 +4,7 @@ using UnityEngine;
 
 // The playable hero. Hero (Kael / Ysra / Gorrun) and weapon (Ashbrand / Emberfangs / Thunderjaw) are swappable.
 // Controls: WASD move, Shift sprint, Space dodge-roll, LMB light combo, RMB heavy, F (hold) block (tap = parry),
-// E throw / recall javelin, R ultimate, 1/2/3 or Q switch weapon.
+// E throw / recall javelin, R ultimate, 1/2/3 or Q switch weapon, C jump, walk into a pegged wall to climb.
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController : MonoBehaviour
 {
@@ -207,7 +207,14 @@ public class PlayerController : MonoBehaviour
     void Update()
     {
         if (dead || rig == null) return;
-        if (GameManager.I != null && !GameManager.I.InputEnabled) { ApplyGravityOnly(); AnimatePose(); return; }
+        UpdateShield();
+        if (GameManager.I != null && !GameManager.I.InputEnabled)
+        {
+            if (climb == null) ApplyGravityOnly();
+            moveAmount = Mathf.MoveTowards(moveAmount, 0f, Time.deltaTime * 4f); // stand still in cutscenes
+            AnimatePose();
+            return;
+        }
 
         float dt = Time.deltaTime;
         dodgeCooldown -= dt;
@@ -223,7 +230,15 @@ public class PlayerController : MonoBehaviour
         var input = new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
         input = Vector3.ClampMagnitude(input, 1f);
         Vector3 moveDir = cam != null ? (cam.FlatForward * input.z + cam.FlatRight * input.x) : input;
-        if (autoMoveWorld.sqrMagnitude > 0.01f) { moveDir = autoMoveWorld; autoMoveWorld = Vector3.zero; }
+        if (autoMoveWorld.sqrMagnitude > 0.01f) { moveDir = autoMoveWorld; autoMoveWorld = Vector3.zero; if (climb != null) input = Vector3.forward; }
+
+        if (climb != null) { UpdateClimb(input, dt); return; }
+        if (TryStartClimb(moveDir)) return;
+        if (Input.GetKeyDown(KeyCode.C) && cc.isGrounded && !attacking && !blocking && dodgeTimer <= 0f)
+        {
+            velocity.y = 9.5f; // about 1.6m
+            SFX.Play(SFX.S.Swing, 0.3f, 1.3f);
+        }
 
         bool wantBlock = Input.GetKey(KeyCode.F) && dodgeTimer <= 0f && !attacking;
         if (wantBlock && !blocking) blockStart = Time.time;
@@ -277,7 +292,7 @@ public class PlayerController : MonoBehaviour
         }
         else
         {
-            bool sprinting = Input.GetKey(KeyCode.LeftShift) && moveDir.sqrMagnitude > 0.1f;
+            bool sprinting = (Input.GetKey(KeyCode.LeftShift) || autoSprint) && moveDir.sqrMagnitude > 0.1f;
             if (sprinting) statSprint += dt;
             float speed = sprinting ? sprintSpeed : runSpeed;
             if (UltActive) speed *= Hero.ult == UltimateKind.Tempest ? 1.3f : 1.15f;
@@ -521,6 +536,8 @@ public class PlayerController : MonoBehaviour
 
     public void Teleport(Vector3 pos, float yaw)
     {
+        EndClimb();
+        velocity = Vector3.zero;
         cc.enabled = false;
         transform.position = pos + Vector3.up * 0.1f;
         transform.rotation = Quaternion.Euler(0, yaw, 0);
@@ -531,6 +548,7 @@ public class PlayerController : MonoBehaviour
 
     // Used by AutoTest (-autotest) to drive the hero without a human.
     [System.NonSerialized] public Vector3 autoMoveWorld; // AutoTest: world-space move for this frame
+    [System.NonSerialized] public bool autoSprint;
     public void AutoAction(int kind)
     {
         if (dead || dodgeTimer > 0f || attacking) return;
@@ -995,6 +1013,112 @@ public class PlayerController : MonoBehaviour
             SetPose(new Vector3(30, 0, 30), new Vector3(35, 0, 0), new Vector3(30, 0, -30), new Vector3(-20, 0, 0), 30f);
             Anim("Hit");
         }
+    }
+
+    // ---------------------------------------------------------------- climbing
+    ClimbSurface climb;
+    float climbU, climbV, climbCycle, climbCooldown, climbTop = -1f;
+    Vector3 topFrom;
+    public bool Climbing => climb != null;
+    public bool Grounded => climb == null && cc.enabled && cc.isGrounded;
+
+    bool TryStartClimb(Vector3 moveDir)
+    {
+        climbCooldown -= Time.deltaTime;
+        if (climbCooldown > 0f || attacking || blocking || dodgeTimer > 0f || moveDir.sqrMagnitude < 0.1f) return false;
+        if (GameManager.I == null || !GameManager.I.CanClimb) return false;
+        foreach (var s in ClimbSurface.All)
+        {
+            if (s.locked) continue;
+            var lp = Quaternion.Inverse(s.transform.rotation) * (transform.position - s.transform.position);
+            if (lp.z < -0.2f || lp.z > 1.15f || Mathf.Abs(lp.x) > s.width * 0.5f + 0.2f || lp.y < -0.5f || lp.y > s.height - 0.8f) continue;
+            if (Vector3.Dot(moveDir.normalized, -s.transform.forward) < 0.6f) continue; // must push into the wall
+            climb = s; climbU = lp.x; climbV = Mathf.Max(0f, lp.y); climbTop = -1f;
+            velocity = Vector3.zero; knock = Vector3.zero; attackMoveForward = 0f; queuedLight = false;
+            cc.enabled = false;
+            foreach (var w in new[] { swordGO, fangR, fangL, maulGO, spearVisual }) w.gameObject.SetActive(false); // hands free
+            SFX.Play(SFX.S.Throw, 0.3f, 0.8f);
+            return true;
+        }
+        return false;
+    }
+
+    void UpdateClimb(Vector3 input, float dt)
+    {
+        var rot = climb.transform.rotation;
+        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(-climb.transform.forward), dt * 14f);
+        if (climbTop >= 0f) // pulling up over the edge
+        {
+            climbTop += dt / 0.5f;
+            float k = Mathf.Clamp01(climbTop);
+            var to = climb.Top + climb.transform.right * climbU + Vector3.up * 0.05f;
+            var pos = Vector3.Lerp(topFrom, to, Mathf.SmoothStep(0f, 1f, k * 1.6f - 0.6f));
+            pos.y = Mathf.Lerp(topFrom.y, to.y, Mathf.SmoothStep(0f, 1f, k * 1.6f));
+            transform.position = pos;
+            if (k >= 1f) EndClimb();
+        }
+        else
+        {
+            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.C) || (climbV <= 0f && input.z < -0.1f))
+            {
+                var away = climb.transform.forward;
+                EndClimb();
+                knock = away * 5f;
+                return;
+            }
+            climbV = Mathf.Max(0f, climbV + input.z * 2.6f * dt);
+            climbU = Mathf.Clamp(climbU - input.x * 1.8f * dt, -climb.width * 0.5f + 0.3f, climb.width * 0.5f - 0.3f); // facing the wall mirrors left/right
+            climbCycle += dt * 5f * Mathf.Clamp01(input.magnitude);
+            transform.position = climb.transform.position + rot * new Vector3(climbU, climbV, 0.5f);
+            if (climbV >= climb.height - 1.2f) { climbTop = 0f; topFrom = transform.position; }
+        }
+        if (climb == null) return;
+        moveAmount = 0f;
+        AnimatePose();
+        model?.SetClimb(true, climbCycle);
+    }
+
+    void EndClimb()
+    {
+        if (climb == null) return;
+        climb = null;
+        climbCooldown = 0.6f;
+        velocity = Vector3.zero;
+        cc.enabled = true;
+        model?.SetClimb(false, 0f);
+        SetWeapon((int)Weapon, false);
+    }
+
+    // ---------------------------------------------------------------- rising again
+    float shield;
+    void UpdateShield()
+    {
+        if (shield <= 0f) return;
+        shield -= Time.deltaTime;
+        health.invulnerable = shield > 0f;
+    }
+
+    // Stand up exactly where the hero fell, briefly untouchable.
+    public void Revive()
+    {
+        StopAllCoroutines();
+        EndClimb();
+        dead = false; attacking = false; spinning = false; queuedLight = false; executing = false; blocking = false;
+        dodgeTimer = 0f; attackMoveForward = 0f; lightStep = 0; chillTimer = 0f; Combo = 0;
+        velocity = Vector3.zero; knock = Vector3.zero;
+        rig.visual.localRotation = Quaternion.identity;
+        rig.visual.localPosition = Vector3.zero;
+        health.current = health.maxHealth;
+        shield = 3f; health.invulnerable = true;
+        if (model != null) model.Play("Locomotion", 0.35f);
+        IdlePose();
+    }
+
+    public void RestoreState(float hp, float savedRage, int weapon)
+    {
+        if (hp > 0f) health.current = Mathf.Min(hp, health.maxHealth);
+        rage = Mathf.Clamp(savedRage, 0f, maxRage);
+        SetWeapon(weapon, false);
     }
 
     void OnDied()

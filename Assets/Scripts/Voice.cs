@@ -42,6 +42,7 @@ public static class Voice
     static readonly Dictionary<string, string> Alias = new Dictionary<string, string>
     {
         { "GHARROK", "BRUTE" }, { "WARDEN", "BRUTE" }, { "HERALD", "BRUTE" }, { "THE WARDEN", "BRUTE" }, { "KEEPER", "BRUTE" }, { "SENTINEL", "BRUTE" },
+        { "MEMORY", "NARRATOR" },
     };
 
     public static Profile For(string speaker)

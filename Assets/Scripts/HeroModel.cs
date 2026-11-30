@@ -22,22 +22,8 @@ public class HeroModel : MonoBehaviour
         go.name = "HeroModel";
         go.transform.localPosition = Vector3.zero;
         go.transform.localRotation = Quaternion.identity;
-        var animator = go.GetComponentInChildren<Animator>();
-        if (animator == null) animator = go.AddComponent<Animator>();
-        if (animator.avatar == null || !animator.avatar.isHuman) { Destroy(go); return null; }
-        animator.runtimeAnimatorController = ctrl;
-        animator.applyRootMotion = false;
-        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-
-        // Fit the model to the hero's height.
-        var rends = go.GetComponentsInChildren<Renderer>();
-        if (rends.Length > 0)
-        {
-            var b = rends[0].bounds;
-            foreach (var r in rends) { b.Encapsulate(r.bounds); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; }
-            float h = Mathf.Max(0.1f, b.size.y);
-            go.transform.localScale *= 2.15f * heroScale / h;
-        }
+        var animator = Prepare(go, ctrl, heroScale);
+        if (animator == null) { Destroy(go); return null; }
 
         // Hide the primitive body (weapons are added to the rig after this, so they stay visible).
         foreach (var r in rig.renderers) if (r != null) r.enabled = false;
@@ -53,6 +39,68 @@ public class HeroModel : MonoBehaviour
         if (left != null) rig.handL = left;
         hm.Play("Locomotion");
         return hm;
+    }
+
+    static Animator Prepare(GameObject go, RuntimeAnimatorController ctrl, float heroScale)
+    {
+        var animator = go.GetComponentInChildren<Animator>();
+        if (animator == null) animator = go.AddComponent<Animator>();
+        if (animator.avatar == null || !animator.avatar.isHuman) return null;
+        animator.runtimeAnimatorController = ctrl;
+        animator.applyRootMotion = false;
+        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        // Fit the model to the hero's height.
+        var rends = go.GetComponentsInChildren<Renderer>();
+        if (rends.Length > 0)
+        {
+            var b = rends[0].bounds;
+            foreach (var r in rends) { b.Encapsulate(r.bounds); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; }
+            float h = Mathf.Max(0.1f, b.size.y);
+            go.transform.localScale *= 2.15f * heroScale / h;
+        }
+        return animator;
+    }
+
+    // A champion who only stands and talks (campfire scenes).
+    public static GameObject SpawnActor(int heroIndex, Vector3 pos, Quaternion rot)
+    {
+        var A = GameAssets.I;
+        if (A.heroModels == null || heroIndex >= A.heroModels.Length || A.heroModels[heroIndex] == null || A.heroControllers[heroIndex] == null) return null;
+        var go = Instantiate(A.heroModels[heroIndex], pos, rot);
+        go.name = "Actor_" + HeroDef.All[heroIndex].name;
+        if (Prepare(go, A.heroControllers[heroIndex], HeroDef.All[heroIndex].scale) == null) { Destroy(go); return null; }
+        return go;
+    }
+
+    // ---- climbing: there is no climb clip, so the limbs are posed on top of the idle animation
+    bool climbing; float climbPhase;
+    public void SetClimb(bool on, float phase) { climbing = on; climbPhase = phase; if (on && current != "Locomotion") Play("Locomotion", 0.15f); }
+
+    void LateUpdate()
+    {
+        if (!climbing || anim == null) return;
+        Vector3 up = transform.up, f = transform.forward, r = transform.right;
+        float s = Mathf.Sin(climbPhase) * 0.5f + 0.5f; // 0 = left hand high, 1 = right hand high
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float reach = side > 0 ? s : 1f - s, step = 1f - reach; // opposite hand and foot
+            var o = r * side;
+            Aim(side > 0 ? HumanBodyBones.RightUpperArm : HumanBodyBones.LeftUpperArm, side > 0 ? HumanBodyBones.RightLowerArm : HumanBodyBones.LeftLowerArm,
+                Vector3.Lerp(f * 0.6f + o * 0.6f - up * 0.1f, up + f * 0.4f + o * 0.3f, reach));
+            Aim(side > 0 ? HumanBodyBones.RightLowerArm : HumanBodyBones.LeftLowerArm, side > 0 ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand,
+                Vector3.Lerp(up + f * 0.2f, up + f * 0.45f, reach));
+            Aim(side > 0 ? HumanBodyBones.RightUpperLeg : HumanBodyBones.LeftUpperLeg, side > 0 ? HumanBodyBones.RightLowerLeg : HumanBodyBones.LeftLowerLeg,
+                Vector3.Lerp(-up + f * 0.15f + o * 0.1f, f * 0.7f - up * 0.45f + o * 0.5f, step));
+            Aim(side > 0 ? HumanBodyBones.RightLowerLeg : HumanBodyBones.LeftLowerLeg, side > 0 ? HumanBodyBones.RightFoot : HumanBodyBones.LeftFoot,
+                Vector3.Lerp(-up, -up - f * 0.25f, step));
+        }
+    }
+
+    void Aim(HumanBodyBones bone, HumanBodyBones child, Vector3 dir)
+    {
+        var b = anim.GetBoneTransform(bone); var c = anim.GetBoneTransform(child);
+        if (b != null && c != null) b.rotation = Quaternion.FromToRotation(c.position - b.position, dir) * b.rotation;
     }
 
     // Weapon socket in the palm. Weapons point along +Z: perpendicular to the fingers, toward the thumb.
