@@ -294,7 +294,7 @@ public partial class GameManager
         if (quest.kind == QuestKind.Runes && questStarted && Camera.main != null)
             for (int i = 0; i < MapBuilder.RuneSpots.Count; i++)
             {
-                var sp = Camera.main.WorldToScreenPoint(MapBuilder.RuneSpots[i] + Vector3.up * 4.4f);
+                var sp = GraphicsLevel.ScreenPoint(Camera.main, MapBuilder.RuneSpots[i] + Vector3.up * 4.4f);
                 if (sp.z < 1f || sp.z > 16f) continue; // you have to walk up to a stone to read it
                 float ui = Screen.height / h;
                 Shadowed(new Rect(sp.x / ui - 100, (Screen.height - sp.y) / ui, 200, 26), Quests.RuneName[i], new GUIStyle(center) { fontSize = 20, fontStyle = FontStyle.Bold }, QuestColor);

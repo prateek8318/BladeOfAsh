@@ -17,7 +17,7 @@ public class AutoTest : MonoBehaviour
     float nextAction;
     static int shot;
     bool climbShot;
-    float duration = 45f;
+    float duration = 45f, shotGap; // -shotgap <seconds>: time between screenshots
     static float nextShot = 4f;
     int frames; float lastShotT;
     bool vista;   // -vista: fly between MapBuilder.Vistas, one per screenshot
@@ -26,11 +26,12 @@ public class AutoTest : MonoBehaviour
     void Start()
     {
         var args = Environment.GetCommandLineArgs();
-        for (int i = 0; i < args.Length - 1; i++) { if (args[i] == "-shotdir") shotDir = args[i + 1]; if (args[i] == "-testseconds") float.TryParse(args[i + 1], out duration); if (args[i] == "-killat") float.TryParse(args[i + 1], out killAt); }
+        for (int i = 0; i < args.Length - 1; i++) { if (args[i] == "-shotdir") shotDir = args[i + 1]; if (args[i] == "-testseconds") float.TryParse(args[i + 1], out duration); if (args[i] == "-shotgap") float.TryParse(args[i + 1], out shotGap); if (args[i] == "-killat") float.TryParse(args[i + 1], out killAt); }
         foreach (var a in args) { if (a == "-closeup") closeup = true; if (a == "-vista") vista = true; }
         if (string.IsNullOrEmpty(shotDir)) shotDir = Application.persistentDataPath;
         Directory.CreateDirectory(shotDir);
         Debug.Log("[AutoTest] running, screenshots -> " + shotDir);
+        if (Array.IndexOf(args, "-bench") >= 0) { gameObject.AddComponent<Bench>().dir = shotDir; enabled = false; } // rendering benchmark instead of a fight
     }
 
     // Walk toward d, sliding round whatever stands in the way (keeps to one side so it doesn't dither).
@@ -129,11 +130,11 @@ public class AutoTest : MonoBehaviour
         {
             var path = Path.Combine(shotDir, $"shot_{shot}.png");
             ScreenCapture.CaptureScreenshot(path);
-            Debug.Log($"[AutoTest] screenshot {path}  enemies={Enemy.All.Count} hp={(p != null ? p.health.current : -1)} combo={(p != null ? p.Combo : 0)} weapon={(p != null ? p.Weapon.ToString() : "-")} fps={1f / Mathf.Max(0.0001f, Time.smoothDeltaTime):F0} avgfps={frames / Mathf.Max(0.001f, t - lastShotT):F1} far={(GameManager.I != null ? GameManager.I.FarthestEnemy() : "-")} phase={(GameManager.I != null ? GameManager.I.PhaseName : "-")} quest={(GameManager.I != null ? GameManager.I.QuestState : "-")} pos={(p != null ? p.transform.position : Vector3.zero)} game={Time.time:F1} real={t:F1}");
+            Debug.Log($"[AutoTest] screenshot {path}  enemies={Enemy.All.Count} hp={(p != null ? p.health.current : -1)} combo={(p != null ? p.Combo : 0)} weapon={(p != null ? p.Weapon.ToString() : "-")} fps={1f / Mathf.Max(0.0001f, Time.smoothDeltaTime):F0} auto={RenderScale.Auto:F1} avgfps={frames / Mathf.Max(0.001f, t - lastShotT):F1} far={(GameManager.I != null ? GameManager.I.FarthestEnemy() : "-")} phase={(GameManager.I != null ? GameManager.I.PhaseName : "-")} quest={(GameManager.I != null ? GameManager.I.QuestState : "-")} pos={(p != null ? p.transform.position : Vector3.zero)} game={Time.time:F1} real={t:F1}");
             shot++;
             frames = 0; lastShotT = t;
             if (closeup && p != null) p.AutoAction(4); // next weapon for the next shot
-            nextShot += duration > 60f ? 12f : 6f;
+            nextShot += shotGap > 0f ? shotGap : duration > 60f ? 12f : 6f;
         }
         if (t > duration)
         {

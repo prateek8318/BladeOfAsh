@@ -21,6 +21,7 @@ public class ThirdPersonCamera : MonoBehaviour
     public static bool cineActive, cineCut;
     public static Vector3 cinePos, cineLook;
     public static float cineFov = 50f, cineSmooth = 6f;
+    public static float cineKey = 1.6f; // brightness of the light on the hero's face
     bool wasCine;
 
     void Start()
@@ -48,7 +49,7 @@ public class ThirdPersonCamera : MonoBehaviour
             transform.rotation = Quaternion.Slerp(transform.rotation, want, 1f - Mathf.Exp(-cineSmooth * 1.4f * dt));
             transform.position += Random.insideUnitSphere * FX.shake * 0.25f;
             if (camComp != null) camComp.fieldOfView = Mathf.Lerp(camComp.fieldOfView, cineFov, 1f - Mathf.Exp(-4f * dt));
-            if (keyLight != null) keyLight.intensity = 1.6f;
+            if (keyLight != null) keyLight.intensity = cineKey;
             wasCine = true;
             return;
         }

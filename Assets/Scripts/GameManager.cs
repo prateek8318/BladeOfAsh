@@ -15,7 +15,7 @@ public partial class GameManager : MonoBehaviour
     static int carriedScore, carriedKills;
     static float carriedTime;
 
-    enum Phase { MainMenu, Select, Story, Tutorial, Explore, Countdown, Fighting, Victory, GameOver, Camp }
+    enum Phase { MainMenu, Select, Story, Tutorial, Explore, Countdown, Fighting, Victory, GameOver, Camp, Intro }
     Phase phase = Phase.MainMenu;
     bool paused;
 
@@ -92,6 +92,7 @@ public partial class GameManager : MonoBehaviour
     int SavedChapter => saved != null ? saved.map : 0;
 
     GUIStyle big, mid, small, center, tiny, cardTitle, menuItem, storyBody, storyHead;
+    Font titleFont;
     Texture2D worldMap, disc, ring, arrow, gradL, gradV;
 
     public bool InputEnabled => !paused && !cineActive && (phase == Phase.Fighting || phase == Phase.Countdown || phase == Phase.Tutorial || phase == Phase.Explore);
@@ -112,7 +113,7 @@ public partial class GameManager : MonoBehaviour
     int[] tutBase = new int[10];
     Enemy dummy;
     float dummyRespawn = -1f;
-    public bool IsTitle => phase == Phase.MainMenu || phase == Phase.Select || phase == Phase.Story;
+    public bool IsTitle => phase == Phase.MainMenu || phase == Phase.Select || phase == Phase.Story || phase == Phase.Intro;
     public bool IsMainMenu => phase == Phase.MainMenu;
     // Camera framing for the hero showcase: on the main menu the hero stands to the right of the menu.
     public float TitleShoulder => phase == Phase.MainMenu && page == Page.Main ? -1.7f : 0f;
@@ -138,6 +139,8 @@ public partial class GameManager : MonoBehaviour
                 if (args[i] == "-map") int.TryParse(args[i + 1], out SelectedMap);
                 if (args[i] == "-wave") { int.TryParse(args[i + 1], out startWave); startWave = Mathf.Max(0, startWave - 1); }
                 if (args[i] == "-screen") debugScreen = args[i + 1];
+                if (args[i] == "-scale") float.TryParse(args[i + 1], out RenderScale.Fixed);
+                if (args[i] == "-cell" && float.TryParse(args[i + 1], out float cell) && cell > 1f) MapBuilder.MergeCell = cell;
             }
             SelectedHero = Mathf.Clamp(SelectedHero, 0, HeroDef.All.Length - 1);
             SelectedMap = Mathf.Clamp(SelectedMap, 0, MapDef.All.Length - 1);
@@ -175,6 +178,7 @@ public partial class GameManager : MonoBehaviour
         else
         {
             carriedScore = carriedKills = 0; carriedTime = 0f;
+            if (!introSeen && !AutoTest.Enabled) StartIntro();
         }
         if (debugScreen != null) DebugScreen(debugScreen);
     }
@@ -189,6 +193,7 @@ public partial class GameManager : MonoBehaviour
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-page") int.TryParse(args[i + 1], out pg);
         switch (s)
         {
+            case "intro": StartIntro(); break;
             case "select": phase = Phase.Select; break;
             case "storyselect": storyMode = true; phase = Phase.Select; break;
             case "prologue": StartStory(Story.Prologue(SelectedHero), null); break;
@@ -263,7 +268,7 @@ public partial class GameManager : MonoBehaviour
         messageTimer -= Time.unscaledDeltaTime;
         weaponMsgTimer -= Time.unscaledDeltaTime;
         pageTime += Time.unscaledDeltaTime;
-        if (helpTimer > 0f && phase != Phase.MainMenu && phase != Phase.Select && !paused) helpTimer -= Time.unscaledDeltaTime;
+        if (helpTimer > 0f && phase != Phase.Intro && phase != Phase.MainMenu && phase != Phase.Select && !paused) helpTimer -= Time.unscaledDeltaTime;
         if (Input.GetKeyDown(KeyCode.H) && InputEnabled) helpTimer = helpTimer > 0f ? 0f : 9999f;
 
         if (resume != null && PlayerController.I != null) ApplyResume();
@@ -290,6 +295,7 @@ public partial class GameManager : MonoBehaviour
 
         switch (phase)
         {
+            case Phase.Intro: UpdateIntro(); break;
             case Phase.MainMenu:
                 Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
                 if (page != Page.Main) { if (back || ok) { page = Page.Main; SFX.Play(SFX.S.Throw, 0.3f, 0.8f); } break; }
@@ -385,13 +391,14 @@ public partial class GameManager : MonoBehaviour
     {
         var l = new List<string>();
         if (saved != null) l.Add("CONTINUE STORY");
-        l.Add("NEW STORY"); l.Add("TRAINING"); l.Add("FREE BATTLE"); l.Add("WORLD MAP"); l.Add("CONTROLS"); l.Add("CREDITS"); l.Add("QUIT");
+        l.Add("NEW STORY"); l.Add("TRAINING"); l.Add("FREE BATTLE"); l.Add("WORLD MAP"); l.Add("CONTROLS"); l.Add(GraphicsLevel.Label); l.Add("CREDITS"); l.Add("QUIT");
         return l.ToArray();
     }
 
     void ChooseMenu(string item)
     {
         SFX.Play(SFX.S.SwingHeavy, 0.5f, 0.9f);
+        if (item == GraphicsLevel.Label) { GraphicsLevel.Cycle(); return; }
         switch (item)
         {
             case "CONTINUE STORY":
@@ -490,7 +497,7 @@ public partial class GameManager : MonoBehaviour
         SFX.Play(SFX.S.Throw, 0.3f, p ? 0.7f : 1.2f);
     }
 
-    static readonly string[] PauseItems = { "RESUME", "RESTART REALM", "CONTROLS", "MAIN MENU", "QUIT GAME" };
+    static string[] PauseItems => new[] { "RESUME", "RESTART REALM", "CONTROLS", GraphicsLevel.Label, "MAIN MENU", "QUIT GAME" };
 
     void UpdatePause()
     {
@@ -510,8 +517,9 @@ public partial class GameManager : MonoBehaviour
             case 0: SetPaused(false); break;
             case 1: if (phase == Phase.Camp) SetPaused(false); else RestartRealm(); break; // a campfire has nothing to restart
             case 2: pauseControls = true; break;
-            case 3: BackToMenu(); break;
-            case 4: Application.Quit(); break;
+            case 3: GraphicsLevel.Cycle(); break;
+            case 4: BackToMenu(); break;
+            case 5: Application.Quit(); break;
         }
     }
 
@@ -931,7 +939,7 @@ public partial class GameManager : MonoBehaviour
         if (Camera.main != null && PlayerController.I != null)
         {
             var cam = Camera.main; float ui = Screen.height / h;
-            var sp = cam.WorldToScreenPoint(world);
+            var sp = GraphicsLevel.ScreenPoint(cam, world);
             bool behind = sp.z < 0f;
             Vector2 q = new Vector2(sp.x / ui, (Screen.height - sp.y) / ui);
             if (behind) q = new Vector2(w - q.x, h - 60f);
@@ -1361,7 +1369,7 @@ public partial class GameManager : MonoBehaviour
         foreach (var e in Enemy.All)
         {
             if (e == null || e.health.IsDead) continue;
-            var sp = cam.WorldToScreenPoint(e.transform.position + Vector3.up * (e.type == EnemyType.Totem ? 5.6f : 2.45f * e.Scale + 0.2f));
+            var sp = GraphicsLevel.ScreenPoint(cam, e.transform.position + Vector3.up * (e.type == EnemyType.Totem ? 5.6f : 2.45f * e.Scale + 0.2f));
             if (sp.z < 0.5f || sp.z > 40f) continue;
             float x = sp.x / ui, y = (Screen.height - sp.y) / ui;
             if (e.IsStunned)
@@ -1395,6 +1403,7 @@ public partial class GameManager : MonoBehaviour
     void Styles()
     {
         if (big != null) return;
+        titleFont = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "Times New Roman" }, 64); // Georgia ships with both macOS and Windows
         big = new GUIStyle(GUI.skin.label) { fontSize = 64, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
         mid = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
         small = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.UpperLeft, richText = true };
@@ -1618,6 +1627,7 @@ public partial class GameManager : MonoBehaviour
 
         switch (phase)
         {
+            case Phase.Intro: DrawIntro(w, h); return;
             case Phase.MainMenu: DrawMainMenu(w, h); return;
             case Phase.Select: DrawSelect(w, h); return;
             case Phase.Story: DrawStory(w, h); return;
@@ -1674,8 +1684,7 @@ public partial class GameManager : MonoBehaviour
         Embers(w, h, 70, 0.8f);
 
         float x = 90;
-        var titleS = new GUIStyle(big) { fontSize = 88, alignment = TextAnchor.MiddleLeft };
-        Glow(new Rect(x, h * 0.09f, w, 110), "BLADE OF ASH", titleS, new Color(1f, 0.55f, 0.2f), 1.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 1.7f));
+        TitleText(new Rect(x, h * 0.09f, w, 110), new GUIStyle(big) { font = titleFont, fontStyle = FontStyle.Normal, fontSize = 84, alignment = TextAnchor.MiddleLeft }, 1f);
         Shadowed(new Rect(x + 6, h * 0.09f + 100, w, 30), "THE  EMBERS  OF  ASHENREACH", new GUIStyle(center) { alignment = TextAnchor.MiddleLeft, fontSize = 20, fontStyle = FontStyle.Bold }, new Color(1f, 0.85f, 0.65f, 0.85f));
         Box(new Rect(x + 6, h * 0.09f + 136, 420, 2), new Color(1f, 0.55f, 0.2f, 0.6f));
 
@@ -1695,7 +1704,7 @@ public partial class GameManager : MonoBehaviour
         float y = h * 0.38f;
         for (int i = 0; i < items.Length; i++)
         {
-            var r = new Rect(x, y + i * 58, 440, 50);
+            var r = new Rect(x, y + i * 51, 440, 46);
             if (MouseMoved && Hover(r)) menuIndex = i;
             bool sel = i == menuIndex;
             if (sel)
@@ -1707,7 +1716,7 @@ public partial class GameManager : MonoBehaviour
             if (Clicked(r)) { menuIndex = i; ChooseMenu(items[i]); }
         }
         if (saved != null)
-            Shadowed(new Rect(x, y + items.Length * 58 + 6, 600, 24), $"Saved: Chapter {SavedChapter + 1} — {MapDef.All[SavedChapter].name}  ·  {HeroDef.All[saved.hero].title}", small, new Color(1f, 0.8f, 0.5f, 0.75f));
+            Shadowed(new Rect(x, y + items.Length * 51 + 4, 600, 24), $"Saved: Chapter {SavedChapter + 1} — {MapDef.All[SavedChapter].name}  ·  {HeroDef.All[saved.hero].title}", small, new Color(1f, 0.8f, 0.5f, 0.75f));
 
         var hero = HeroDef.All[SelectedHero];
         Shadowed(new Rect(w - 520, h - 110, 480, 34), hero.title.ToUpper(), new GUIStyle(mid) { alignment = TextAnchor.MiddleRight, fontSize = 28 }, hero.accent);

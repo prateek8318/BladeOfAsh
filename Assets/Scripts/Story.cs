@@ -12,6 +12,15 @@ public static class Story
 {
     public const string WorldName = "ASHENREACH";
 
+    // Narrated over the opening flight, one line per shot, before the title appears.
+    public static readonly string[] Opening =
+    {
+        "For a thousand years, one Flame held back the dark.",
+        "In a single night, it was broken.",
+        "Now the dead walk in the ash, and tyrants burn what is left of the light.",
+        "But ash remembers fire. And one blade still remembers its oath.",
+    };
+
     // Per-hero "why I fight" lines, used in the prologue and the ending.
     static readonly string[] Oath =
     {

@@ -31,6 +31,8 @@ public static partial class MapBuilder
         WorldUV.ApplyAll(root);
         CrystalPass(root);
         MergeStatic(root);
+        GraphicsLevel.Sort(root);
+        GraphicsLevel.Apply();
         DynamicGI.UpdateEnvironment(); // metal, water and wet stone reflect this realm's sky
         // Invisible boundary so nobody leaves the arena.
         for (int i = 0; i < 24; i++)
@@ -104,6 +106,7 @@ public static partial class MapBuilder
         rim.color = map == 4 ? new Color(1f, 0.78f, 0.45f) : map == 1 ? new Color(1f, 0.78f, 0.6f) : map == 2 ? new Color(0.75f, 0.6f, 1f) : new Color(0.45f, 0.6f, 1f);
         rim.intensity = 0.35f;
         rim.shadows = LightShadows.None;
+        rim.renderMode = LightRenderMode.ForceVertex; // as a pixel light it would draw every object in the realm a second time
 
         // 2) Reflection probe so metal armour and wet stone reflect the realm instead of looking flat.
         var probeGo = new GameObject("ReflectionProbe");
@@ -244,7 +247,7 @@ public static partial class MapBuilder
         var l = lgo.AddComponent<Light>();
         l.type = LightType.Point; l.color = c; l.range = range; l.intensity = intensity;
         l.shadows = shadows ? LightShadows.Hard : LightShadows.None;
-        if (flicker) { var f = lgo.AddComponent<Flicker>(); f.baseIntensity = intensity; f.amount = flickerAmount; }
+        var f = lgo.AddComponent<Flicker>(); f.baseIntensity = intensity; f.amount = flicker ? flickerAmount : 0f; // also limits how far the light reaches
         return l;
     }
 

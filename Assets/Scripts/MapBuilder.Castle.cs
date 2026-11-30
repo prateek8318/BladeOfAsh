@@ -343,9 +343,10 @@ public static partial class MapBuilder
     // ---------------------------------------------------------------- draw-call diet
     // Merge every static, script-free mesh directly under the world root by material and 16m cell.
     // Colliders stay where they are; purely visual objects are removed once merged.
+    public static float MergeCell = 16f;
     static void MergeStatic(Transform r)
     {
-        const float cell = 16f;
+        float cell = MergeCell;
         var groups = new Dictionary<(Material, int, int, int, bool), List<MeshFilter>>();
         foreach (Transform t in r)
         {

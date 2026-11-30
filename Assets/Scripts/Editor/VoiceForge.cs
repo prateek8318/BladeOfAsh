@@ -123,6 +123,8 @@ public static class VoiceForge
         foreach (var l in BossDefs.Taunt) Line(l);
         foreach (var l in BossDefs.LastWords) Line(l);
 
+        foreach (var l in Story.Opening) Line("NARRATOR|" + l);
+
         var pages = new List<StoryPage>();
         for (int h = 0; h < HeroDef.All.Length; h++) { pages.AddRange(Story.Prologue(h)); pages.AddRange(Story.Ending(h)); foreach (Story.Bond b in System.Enum.GetValues(typeof(Story.Bond))) pages.Add(Story.BondPage(h, b)); }
         for (int m = 0; m < 6; m++) { pages.Add(Story.ChapterIntro(m)); pages.Add(Story.ChapterOutro(m)); }

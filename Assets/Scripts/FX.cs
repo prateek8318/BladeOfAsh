@@ -190,7 +190,7 @@ public class FXRunner : MonoBehaviour
         }
         foreach (var n in numbers)
         {
-            var sp = cam.WorldToScreenPoint(n.pos);
+            var sp = GraphicsLevel.ScreenPoint(cam, n.pos);
             if (sp.z < 0) continue;
             style.fontSize = n.big ? 30 : 22;
             float a = 1f - Mathf.Clamp01((n.t - 0.5f) / 0.4f);
